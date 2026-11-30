@@ -56,6 +56,11 @@
 | 網頁程式執行時 | `page-links.js`（網頁環境）→ `content.js` | 觀察解碼函式輸出、`window.open`、伺服器回傳的資料裡出現的網域，交給引擎檢查 |
 | 開信、看訊息時 | `content.js` 依 `src/adapters/message-sites.js` 讀取內容 → `assessMessage` | 信件上方警告；簡訊與聊天訊息浮動警告或外框 |
 | 送出卡號、驗證碼前 | `content.js`、`page-watch.js` | 送出前確認；偵測打字途中偷傳卡號 |
+| 導航過程中 | `background.js` 的 `webNavigation`、`webRequest.onBeforeRedirect` | 記下這個分頁的**來源鏈**：伺服器轉址、網頁程式轉址的每一站，以及從哪個分頁（例如 Google 訊息）點過來；存在 `storage.session`，判斷網頁時一起交給引擎 |
+| 網頁程式執行時 | `page-behavior.js`（網頁環境）→ `content.js` | 觀察**網頁行為**與**資料流向**：帶資料送出的請求送到哪些網域、剪貼簿被寫入電腦指令、困住上一頁、debugger 陷阱、封鎖右鍵。只回報網域與是非值，不記錄輸入內容。`content.js` 準備好時送 `behavior-hello`，補收網頁一載入就發生的行為 |
+| 網頁載入後 | `content.js` 的 `collectVisual()` | 看**畫面**：網頁畫出來的假網址列（必須在密碼、卡號、驗證碼欄位附近，且顯示完整網址或鎖頭）、頁首寫的網址、整頁圖片化、「按 Win+R 貼上」的假驗證指示 |
+
+引擎（`assessPage`）把每條理由標上層別 `layer`：`url`（網址）、`content`（網頁內容）、`visual`（畫面）、`behavior`（網頁行為）、`flow`（資料流向）、`chain`（來源）。計分方式不變（最強一條全額、其餘減半）；工具列視窗依層分組顯示，全頁警告在深層理由前加上層別標籤。
 
 ## LINE 機器人的資料流
 

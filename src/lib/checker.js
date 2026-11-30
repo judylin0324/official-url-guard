@@ -5,6 +5,7 @@
 
 import {
   parseHost, findDomainInSet, toUnicodeLabel, toUnicodeHost, skeleton, hasMixedScripts, editDistance, isPrivateHost,
+  isIp,
 } from './domain.js';
 import { TLD_RISK, BRAND_TLDS, COMMON_WORDS } from '../data/risk-data.js';
 import { LABEL_MODEL } from '../data/label-model.js';
@@ -929,6 +930,7 @@ export function assessPage(signals, ctx, base) {
   if (f.otp) creds.push('簡訊驗證碼');
   if (f.idNumber) creds.push('身分證字號');
   if (f.bankAccount) creds.push('網銀帳號');
+  if (f.pin) creds.push('提款卡密碼');
 
   // 這個頁面「自稱是誰」
   let claim = null;
@@ -963,19 +965,19 @@ export function assessPage(signals, ctx, base) {
   const reasons = [];
   let impersonating = base.impersonating;
   const asksText = asks.join('、');
-  const add = (w, text) => { reasons.push({ text, weight: w }); };
+  const add = (w, text, layer = 'content') => { reasons.push({ text, weight: w, layer }); };
   const govImp = (name) => ({ name, domain: null, url: null, hint: '真正的政府網站網址以 .gov.tw 結尾（臺北市為 .gov.taipei）' });
 
   if (copied) {
     const who = copied.site ? `「${copied.site.name}」官網` : copied.domain ? `政府網站 ${copied.domain}` : '政府網站';
     const strong = money || creds.length;
     if (strong) {
-      add(85, `這個網頁是從${who}複製來的（${copied.how}），卻在 ${base.displayHost} 要你提供${[...new Set([...asks, ...creds])].join('、')}`);
+      add(85, `這個網頁是從${who}複製來的（${copied.how}），卻在 ${base.displayHost} 要你提供${[...new Set([...asks, ...creds])].join('、')}`, 'visual');
     } else if (copied.viaLogo) {
       // 只有 Logo 相同、沒要錢或密碼（例如新聞、介紹文章）：只記錄，不加分
       reasons.push({ text: `這個網頁的${copied.how.replace(/（.*）$/, '')}`, weight: 0 });
     } else {
-      add(40, `這個網頁看起來是從${who}複製來的（${copied.how}），但網址是 ${base.displayHost}`);
+      add(40, `這個網頁看起來是從${who}複製來的（${copied.how}），但網址是 ${base.displayHost}`, 'visual');
     }
     if (strong || !copied.viaLogo) impersonating = copied.site ? { name: copied.site.name, domain: copied.site.domains[0], url: officialUrl(copied.site) } : govImp(copied.domain ? `政府網站 ${copied.domain}` : '政府機關');
   }
@@ -1030,7 +1032,7 @@ export function assessPage(signals, ctx, base) {
 
   // 資料被直接送到 Telegram／Discord（詐騙套件常見做法）
   if (signals.exfil) {
-    add(money || creds.length ? 80 : 40, `這個網頁的程式會把資料直接傳到 ${signals.exfil}，正規網站不會這樣收集資料`);
+    add(money || creds.length ? 80 : 40, `這個網頁的程式會把資料直接傳到 ${signals.exfil}，正規網站不會這樣收集資料`, 'flow');
   }
 
   // 要你下載 APK 安裝檔
@@ -1071,9 +1073,9 @@ export function assessPage(signals, ctx, base) {
   } else if (live && live.host) {
     const what = live.kind === 'otp' ? '驗證碼' : '卡號';
     if (live.beforeSubmit && live.kind !== 'otp') {
-      add(85, `你還沒按送出，這個網頁就已經把你剛輸入的${what}傳到 ${live.host}。正規網站不會這樣做，這是盜取${what}的程式`);
+      add(85, `你還沒按送出，這個網頁就已經把你剛輸入的${what}傳到 ${live.host}。正規網站不會這樣做，這是盜取${what}的程式`, 'flow');
     } else if (parseHost(live.host).registrable !== base.registrable && !hostIn(live.host, GATEWAY_HOSTS)) {
-      add(40, `你輸入的${what}被送到另一個網站 ${live.host}`);
+      add(40, `你輸入的${what}被送到另一個網站 ${live.host}`, 'flow');
     }
   }
 
@@ -1120,10 +1122,121 @@ export function assessPage(signals, ctx, base) {
   // 沒加密、資料送到別的網站
   if (signals.isHttp && (money || creds.length)) add(25, '連線沒有加密（http），卻要你輸入付款或登入資料');
   const foreign = (signals.formHosts || []).map((h) => parseHost(h).registrable).find((r) => r && r !== base.registrable);
-  if (foreign && (money || creds.length)) add(15, `你填的資料會被送到另一個網站（${foreign}）`);
+  if (foreign && (money || creds.length)) add(15, `你填的資料會被送到另一個網站（${foreign}）`, 'flow');
 
   if (transfer) reasons.push({ text: `頁面上有轉帳指示：「${transfer.sample}」`, weight: 0 });
   if (crypto) reasons.push({ text: `頁面上有${crypto.kind}`, weight: 0 });
+
+  // ═════════ 更深層：不看網址列，看網頁「做了什麼」「畫了什麼」「把資料送去哪」「從哪裡來」 ═════════
+  const sensitive = money || creds.length > 0;
+  const beh = signals.behavior && typeof signals.behavior === 'object' ? signals.behavior : {};
+  const vis = signals.visual && typeof signals.visual === 'object' ? signals.visual : {};
+  const deep = { flow: [], chain: [] };
+  const officialOf = (host) => {
+    const off = lookupOfficial(host, ctx);
+    if (off) return { name: off.site.name, domain: off.site.domains[0], url: officialUrl(off.site), sensitive: off.site.sensitive };
+    const g = govLabel(host);
+    return g ? { name: `政府網站 ${parseHost(host).registrable}`, domain: parseHost(host).registrable, url: `https://${host}/`, sensitive: true } : null;
+  };
+
+  // ── 過度索取 ──
+  if (f.pin) add(85, '網頁要你輸入提款卡（金融卡）密碼。沒有任何銀行、政府或商店會在網頁上要提款卡密碼，這是盜領存款的手法');
+  if ((f.card || f.cvv) && f.cvv && f.expiry && (f.otp || f.idNumber || f.password)) {
+    add(20, '同一頁一次要你提供卡號、安全碼、有效期限，又要驗證碼、身分證或密碼；正規刷卡不會同時要這麼多');
+  }
+
+  // ── 資料流向：你輸入的資料最後被送到哪裡 ──
+  const COLLECTORS = [
+    { re: /^script\.google(usercontent)?\.com$/, need: (x) => x.macros || /googleusercontent/.test(x.host), name: 'Google Apps Script（任何人都能架設的資料收集程式）', strong: true },
+    { re: /(^|\.)(formspree\.io|getform\.io|formsubmit\.co|usebasin\.com|formcarry\.com|form\.taxi|formbold\.com|staticforms\.xyz)$/, name: '線上表單收集服務', strong: true },
+    { re: /(^|\.)(webhook\.site|requestcatcher\.com|beeceptor\.com|requestbin\.(com|net)|hookdeck\.com)$|\.pipedream\.net$|\.m\.pipedream\.net$/, name: '接收任意資料的測試網址（webhook）', strong: true },
+    { re: /^api\.telegram\.org$/, name: 'Telegram 機器人', strong: true },
+    { re: /(^|\.)discord(app)?\.com$/, name: 'Discord', strong: true },
+    { re: /(^|\.)(ngrok\.io|ngrok-free\.app|ngrok\.app|trycloudflare\.com|loca\.lt|serveo\.net)$/, name: '臨時通道（把資料轉到某台個人電腦）', strong: true },
+    { re: /\.firebaseio\.com$|\.firebasedatabase\.app$/, name: 'Firebase 即時資料庫', strong: false },
+    { re: /\.supabase\.co$/, name: 'Supabase 資料庫', strong: false },
+    { re: /(^|\.)(sheetdb\.io|sheet\.best|sheety\.co|nocodeapi\.com|sheetmonkey\.io)$/, name: '寫進試算表的 API', strong: false },
+  ];
+  const flows = (beh.flow || []).filter((x) => x && x.host && parseHost(x.host).registrable !== base.registrable);
+  for (const x of flows.slice(0, 20)) {
+    const c = COLLECTORS.find((k) => k.re.test(x.host) && (!k.need || k.need(x)));
+    const ip = isIp(x.host);
+    const gw = hostIn(x.host, GATEWAY_HOSTS);
+    deep.flow.push({ host: x.host, via: x.via, kind: c ? c.name : ip ? 'IP 位址' : gw ? `正規金流（${gw}）` : null });
+    if (c && !deep.flowFlagged) {
+      deep.flowFlagged = true;
+      if (sensitive) add(c.strong ? 80 : 45, `你在這頁填的資料會被送到「${c.name}」（${x.host}），不是銀行或繳費系統。正規機構不會這樣收款或收集個資`, 'flow');
+      else if (c.strong) add(20, `這個網頁會把資料送到「${c.name}」（${x.host}）`, 'flow');
+    } else if (ip && sensitive && !deep.ipFlagged) {
+      deep.ipFlagged = true;
+      add(50, `你在這頁填的資料會被直接送到一個 IP 位址（${x.host}），正規網站不會這樣做`, 'flow');
+    }
+  }
+
+  // ── 網頁行為 ──
+  if (beh.clipboard && beh.clipboard.keyword) {
+    add(90, `這個網頁偷偷把一段電腦指令（${beh.clipboard.keyword}）複製到你的剪貼簿。這是「假驗證」詐騙：接著會叫你按 Win+R 貼上執行，電腦就會被裝上竊取帳密的程式。千萬不要貼上`, 'behavior');
+  }
+  if (vis.clickFix) {
+    add(beh.clipboard ? 30 : 70, '網頁要你按 Win+R（或打開終端機）、貼上、再按 Enter 來「驗證」。正規網站的驗證不會要你在電腦上執行任何東西，這是安裝惡意程式的手法', 'behavior');
+  }
+  if (beh.backTrap) add(sensitive ? 40 : 20, '網頁一進來就塞了好幾筆瀏覽紀錄，讓你按「上一頁」也離不開，這是詐騙頁困住人的手法', 'behavior');
+  if (beh.debuggerTrap) add(sensitive ? 25 : 10, '網頁設下陷阱，阻止別人打開開發者工具檢查它', 'behavior');
+  if (beh.unloadTrap && sensitive) add(10, '你要離開時，網頁會跳出視窗挽留', 'behavior');
+  if (beh.blockContext && sensitive) add(5, '網頁封鎖了滑鼠右鍵', 'behavior');
+
+  // ── 畫面偽造：網頁裡畫出來的網址列、頁首寫的官方網址、整頁圖片化 ──
+  for (const b of (vis.urlBars || []).slice(0, 3)) {
+    if (!b || typeof b.host !== 'string') continue;
+    const off = officialOf(b.host);
+    if (off && off.sensitive) {
+      add(sensitive ? 90 : 50, `網頁裡畫了一個假的網址列（${b.how}），上面顯示 ${b.host}，但你真正所在的網址是 ${base.displayHost}。真正的網址只看瀏覽器最上方的網址列`, 'visual');
+      if (!impersonating) impersonating = { name: off.name, domain: off.domain, url: off.url };
+      break;
+    }
+  }
+  for (const s of (vis.shownUrls || []).slice(0, 4)) {
+    if (!s || typeof s.host !== 'string' || !sensitive) continue;
+    const off = officialOf(s.host);
+    if (off && off.sensitive) {
+      add(35, `頁首寫著官方網址「${s.host}」讓你安心，但你實際所在的網址是 ${base.displayHost}`, 'visual');
+      if (!impersonating) impersonating = { name: off.name, domain: off.domain, url: off.url };
+      break;
+    }
+  }
+  const anyInput = f.card || f.cvv || f.password || f.otp || f.idNumber || f.bankAccount || f.pin;
+  if (anyInput && typeof vis.textChars === 'number' && vis.textChars < 200 && vis.imageRatio >= 0.5) {
+    add(35, `網頁幾乎都是圖片、文字很少（${vis.textChars} 個字），卻要你輸入${[...new Set([...asks, ...creds])].join('、') || '資料'}。詐騙常把官網截圖當背景，讓文字檢查看不出它自稱是誰`, 'visual');
+  }
+
+  // ── 來源鏈：你是怎麼來到這一頁的 ──
+  const chain = (Array.isArray(signals.chain) ? signals.chain : []).filter((e) => e && typeof e.url === 'string').slice(-10);
+  const MESSAGE_ORIGINS = [
+    [/^messages\.google\.com$/, 'Google 訊息（簡訊）'], [/^mail\.google\.com$/, 'Gmail'], [/^outlook\.(live|office|office365)\.com$/, 'Outlook'],
+    [/^(mail\.yahoo\.com|tw\.mail\.yahoo\.com)$/, 'Yahoo 信箱'], [/^web\.whatsapp\.com$/, 'WhatsApp'], [/^(www\.)?messenger\.com$/, 'Messenger'], [/^web\.telegram\.org$/, 'Telegram'],
+  ];
+  let origin = null, hopFlagged = false;
+  const hopRegs = [];
+  for (const e of chain) {
+    let h;
+    try { h = new URL(e.url).hostname.toLowerCase(); } catch { continue; }
+    if (h === base.host) continue;
+    const reg = parseHost(h).registrable;
+    deep.chain.push({ host: h, via: e.via });
+    const m = MESSAGE_ORIGINS.find(([re]) => re.test(h));
+    if (e.via === 'from' && m) { origin = m[1]; continue; }
+    const v = assessUrl(e.url, ctx);
+    if (!hopFlagged && (v.source === 'list' || v.level === 'danger')) {
+      hopFlagged = true;
+      const why = (v.reasons.find((r) => r.weight > 0) || {}).text || '';
+      add(e.via === 'from' ? 50 : 70, `你是${e.via === 'from' ? '從' : '經過'} ${v.displayHost} ${e.via === 'from' ? '點過來' : '轉址過來'}的：${why}`, 'chain');
+    }
+    if (['server', 'client'].includes(e.via) && !SHORTENERS.has(reg) && !ESP_TRACKERS[reg] && !['official', 'gov'].includes(v.level) && !hopRegs.includes(reg)) hopRegs.push(reg);
+    if (SHORTENERS.has(reg)) deep.shortener = h;
+  }
+  if (hopRegs.length >= 2) add(20, `經過 ${hopRegs.length} 個網站轉址才到這裡（${hopRegs.join(' → ')}），詐騙常用多層轉址躲避檢查`, 'chain');
+  if (deep.shortener && sensitive) add(10, `是用短網址（${deep.shortener}）連過來的，看不出真正的目的地`, 'chain');
+  if (origin && sensitive) add(15, `你是從${origin}裡的連結點進來的，這個網頁又要你付款或輸入密碼；正規機構不會用訊息裡的連結叫你繳費或登入`, 'chain');
 
   // 最強的一條全額計分，其餘線索減半累加
   const ws = reasons.map((r) => r.weight).sort((a, b) => b - a);
@@ -1138,12 +1251,15 @@ export function assessPage(signals, ctx, base) {
     ...base,
     level: level === 'unknown' && base.level === 'platform' ? 'platform' : level,
     score,
-    reasons: [...reasons, ...base.reasons.filter((r) => r.weight > 0 || !reasons.length)].sort((a, b) => b.weight - a.weight),
+    reasons: [...reasons, ...base.reasons.filter((r) => r.weight > 0 || !reasons.length).map((r) => (r.layer ? r : { ...r, layer: 'url' }))].sort((a, b) => b.weight - a.weight),
     impersonating,
     page: {
       asks, creds, claim: claim ? claim.site.name : govStrong || govProgram, themes: themes.slice(0, 5), weight, apk: Boolean(links.apk),
       investment: guarantee.length > 0, copied: copied ? copied.how : null, gateway: gatewayName || null, amount,
       qr: qr.items.length ? qr.items.slice(0, 5) : null,
+      flow: deep.flow.length ? deep.flow.slice(0, 10) : null,
+      chain: deep.chain.length ? deep.chain : null,
+      behavior: Object.keys(beh).length ? { backTrap: Boolean(beh.backTrap), clipboard: Boolean(beh.clipboard), debuggerTrap: Boolean(beh.debuggerTrap) } : null,
       ai: ai ? { org: ai.org, matched: aiClaim ? aiClaim.site.name : aiGov ? '政府機關' : null } : null,
       // 有要錢或要秘密、而且判定可疑以上時，告訴使用者正確的繳費管道
       channels: (money || creds.length || themes.length) ? paymentChannels(`${rawAll}\n${themes.join(' ')}`, claim && claim.site) : null,

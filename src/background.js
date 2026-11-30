@@ -328,8 +328,66 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  chrome.storage.session.remove(['verdict:' + tabId, 'adapter:' + tabId, 'hidden:' + tabId]);
+  chrome.storage.session.remove(['verdict:' + tabId, 'adapter:' + tabId, 'hidden:' + tabId, 'chain:' + tabId]);
   recentRedirect.delete(tabId);
+  chains.delete(tabId);
+  pendingNav.delete(tabId);
+});
+
+// ───────── 來源鏈：這個分頁是從哪裡、經過哪些轉址來的 ─────────
+// 只存網站與路徑（查詢參數常帶個人代碼，不存），放在瀏覽器關閉就清除的 session 儲存區，不上傳。
+const chains = new Map(); // tabId → [{ url, via }]
+const pendingNav = new Map(); // tabId → { start, hops: [] }
+const openers = new Map(); // 新分頁 tabId → 開啟它的網頁網址
+const CHAIN_MAX = 10;
+const isWebUrl = (u) => /^https?:\/\//i.test(u || '');
+const chainUrl = (u) => { try { const x = new URL(u); return (x.origin + x.pathname).slice(0, 200); } catch { return ''; } };
+async function getChain(tabId) {
+  if (chains.has(tabId)) return chains.get(tabId);
+  const key = 'chain:' + tabId;
+  const data = await chrome.storage.session.get(key);
+  const c = Array.isArray(data[key]) ? data[key] : [];
+  chains.set(tabId, c);
+  return c;
+}
+function setChain(tabId, entries) {
+  const list = entries.filter((e) => e && e.url).slice(-CHAIN_MAX);
+  chains.set(tabId, list);
+  chrome.storage.session.set({ ['chain:' + tabId]: list }).catch(() => {});
+}
+chrome.webNavigation.onBeforeNavigate.addListener((d) => {
+  if (d.frameId !== 0 || d.tabId < 0) return;
+  pendingNav.set(d.tabId, { start: d.url, hops: [] });
+});
+if (chrome.webRequest && chrome.webRequest.onBeforeRedirect) {
+  chrome.webRequest.onBeforeRedirect.addListener((d) => {
+    if (d.tabId < 0 || !isWebUrl(d.url)) return;
+    const p = pendingNav.get(d.tabId) || { start: d.url, hops: [] };
+    if (p.hops.length < CHAIN_MAX) p.hops.push(chainUrl(d.url));
+    pendingNav.set(d.tabId, p);
+  }, { urls: ['<all_urls>'], types: ['main_frame'] });
+}
+chrome.webNavigation.onCreatedNavigationTarget.addListener(async (d) => {
+  const src = (await getChain(d.sourceTabId)).at(-1);
+  if (src) openers.set(d.tabId, src.url);
+});
+chrome.webNavigation.onCommitted.addListener(async (d) => {
+  if (d.frameId !== 0 || d.tabId < 0) return;
+  const q = d.transitionQualifiers || [];
+  const prev = await getChain(d.tabId);
+  const hops = (pendingNav.get(d.tabId) || { hops: [] }).hops.map((url) => ({ url, via: 'server' }));
+  pendingNav.delete(d.tabId);
+  if (!isWebUrl(d.url)) { if (d.transitionType !== 'auto_subframe') setChain(d.tabId, []); return; }
+  const final = { url: chainUrl(d.url), via: q.includes('server_redirect') ? 'server' : q.includes('client_redirect') ? 'client' : d.transitionType };
+  if (q.includes('forward_back') || d.transitionType === 'reload') return; // 上一頁、重新整理：沿用原本的來源鏈
+  let entries;
+  if (q.includes('client_redirect') && prev.length) entries = [...prev, ...hops, final]; // 網頁用程式或 meta 自動跳轉
+  else if (['link', 'form_submit'].includes(d.transitionType)) {
+    const from = openers.get(d.tabId) || (prev.length ? prev.at(-1).url : null);
+    entries = [...(from ? [{ url: from, via: 'from' }] : []), ...hops, final];
+  } else entries = [...hops, final]; // 自己輸入、書籤
+  openers.delete(d.tabId);
+  setChain(d.tabId, entries);
 });
 
 // ───────── 網頁上的 QR Code 解碼 ─────────
@@ -790,6 +848,8 @@ async function handle(msg, sender) {
     case 'pageCheck': {
       const url = (sender.tab && sender.tab.url) || msg.signals.url;
       const base = await assess(url);
+      // 來源鏈由背景記錄（內容腳本看不到轉址的過程）
+      if (tabId != null) msg.signals.chain = await getChain(tabId);
       const verdict = assessPage(msg.signals, st.ctx, base);
       if (tabId != null) {
         const prev = await getVerdict(tabId);
