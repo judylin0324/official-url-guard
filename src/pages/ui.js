@@ -37,9 +37,39 @@ export function hostWithRegistrable(v) {
   return span;
 }
 
-export function renderVerdict(v, { maxReasons = 4 } = {}) {
+// 判斷依據分層：網址只是其中一層
+export const LAYERS = [['url', '網址'], ['content', '網頁內容'], ['visual', '畫面'], ['behavior', '網頁行為'], ['flow', '資料流向'], ['chain', '來源']];
+
+function reasonsNode(v, maxReasons) {
+  const all = v.reasons || [];
+  const positive = all.filter((r) => r.weight > 0);
+  const shown = (positive.length ? positive : all).slice(0, maxReasons);
+  if (!shown.length) return null;
+  const used = LAYERS.filter(([k]) => shown.some((r) => (r.layer || 'url') === k));
+  if (used.length <= 1) return h('ul', {}, shown.map((r) => h('li', { text: r.text })));
+  return h('div', { class: 'layers' }, used.map(([k, name]) => h('div', { class: 'layer', 'data-layer': k }, [
+    h('span', { class: 'layer-tag', text: name }),
+    h('ul', {}, shown.filter((r) => (r.layer || 'url') === k).map((r) => h('li', { text: r.text }))),
+  ])));
+}
+
+/** 這一頁的深層檢查：從哪裡來、資料送到哪裡、網頁做了什麼 */
+export function deepNode(v) {
+  const p = v.page;
+  if (!p || !(p.chain || p.flow || p.behavior)) return null;
+  const rows = [];
+  if (p.chain && p.chain.length) rows.push(h('li', {}, [h('b', { text: '來源：' }), [...p.chain.map((c) => c.host), v.displayHost || v.host].join(' → ')]));
+  if (p.flow && p.flow.length) rows.push(h('li', {}, [h('b', { text: '資料會送到：' }), p.flow.map((f) => (f.kind ? `${f.host}（${f.kind}）` : f.host)).join('、')]));
+  if (p.behavior) {
+    const b = [p.behavior.clipboard && '寫入剪貼簿', p.behavior.backTrap && '困住上一頁', p.behavior.debuggerTrap && '阻止檢查',
+      p.behavior.blockContext && '封鎖右鍵', p.behavior.unloadTrap && '離開時挽留'].filter(Boolean);
+    rows.push(h('li', {}, [h('b', { text: '網頁行為：' }), b.length ? b.join('、') : '沒有發現異常']));
+  }
+  return h('details', { class: 'deep' }, [h('summary', { text: '這一頁的深層檢查' }), h('ul', {}, rows)]);
+}
+
+export function renderVerdict(v, { maxReasons = 6 } = {}) {
   const info = LEVEL_INFO[v.level] || LEVEL_INFO.unknown;
-  const reasons = (v.reasons || []).slice(0, maxReasons);
   const card = h('div', { class: `verdict lv-${v.level}` }, [
     h('div', { class: 'row' }, [
       h('div', { class: 'icon', 'aria-hidden': 'true', text: info.icon }),
@@ -49,8 +79,10 @@ export function renderVerdict(v, { maxReasons = 4 } = {}) {
         v.host ? hostWithRegistrable(v) : null,
       ]),
     ]),
-    reasons.length ? h('ul', {}, reasons.map((r) => h('li', { text: r.text }))) : null,
+    reasonsNode(v, maxReasons),
   ]);
+  const deep = deepNode(v);
+  if (deep) card.append(deep);
   const ch = (v.page && v.page.channels) || v.channels;
   if (ch && ch.items && ch.items.length && ['danger', 'caution', 'platform'].includes(v.level)) {
     card.append(channelsNode(ch));

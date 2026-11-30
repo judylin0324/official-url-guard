@@ -1,0 +1,21 @@
+# 真實網頁誤判檢查用的正常網站（台灣熱門網站，取自 Chrome 使用者體驗報告的台灣前 1000 名與常見電商、訂票、新聞網站）
+# 只放正常網站；絕對不要放詐騙網站
+news.ltn.com.tw news.cts.com.tw news.pts.org.tw news.cnyes.com stars.udn.com health.udn.com udn.com www.chinatimes.com
+www.setn.com www.ettoday.net fashion.ettoday.net news.ebc.net.tw news.tvbs.com.tw supertaste.tvbs.com.tw ctinews.com
+www.mirrordaily.news www.storm.mg www.businesstoday.com.tw www.cw.com.tw www.bnext.com.tw technews.tw kknews.cc today.line.me
+tw.stock.yahoo.com store.steampowered.com home.gamer.com.tw forum.gamer.com.tw www.ptt.cc/bbs/index.html www.dcard.tw
+www.mobile01.com m.mobile01.com www.atmovies.com.tw www.cpbl.com.tw padlet.com irs.zuvio.com.tw
+www.booking.com www.agoda.com/zh-tw/ www.trip.com www.klook.com/zh-TW/ www.kkday.com/zh-tw eservice.evaair.com
+booking.evaair.com www.mandarin-airlines.com tip.railway.gov.tw www.railway.gov.tw irs.thsrc.com.tw
+tixcraft.com kktix.com www.ezding.com.tw www.vscinemas.com.tw
+m.591.com.tw www.591.com.tw www.104.com.tw www.1111.com.tw www.cakeresume.com www.yourator.co vip.104.com.tw
+www.foodpanda.com.tw www.ubereats.com www.kfcclub.com.tw www.mos.com.tw www.mcdonalds.com.tw www.starbucks.com.tw
+www.louisacoffee.co www.85cafe.com order.quickclick.cc store.dudooeat.com store.orderpally.com shop.ichefpos.com
+cart.momoshop.com.tw 24h.pchome.com.tw www.books.com.tw www.eslite.com www.pinkoi.com shopee.tw www.ruten.com.tw
+www.etmall.com.tw shopping.friday.tw www.gomaji.com www.daybuy.tw leletobuy.com mall.iopenmall.tw rewards.hamimall.com.tw
+www.poyabuy.com.tw shop.muji.tw www.ikea.com.tw www.carrefour.com.tw www.pxmart.com.tw www.costco.com.tw
+www.uniqlo.com/tw/ www.nike.com/tw/ www.decathlon.tw www.watsons.com.tw www.cosmed.com.tw www.landtop.com.tw
+www.samsung.com/tw/ www.mi.com/tw/ www.chahwa.com.tw www.hahow.in www.tibame.com
+www.esunbank.com ebank.tbb.com.tw ebank.taipeifubon.com.tw ecash.ctbcbank.com www.cathay-cube.com.tw
+invoice.amego.tw invoice.etax.nat.gov.tw myship.7-11.com.tw ebill.taiwanmobile.com www.cwa.gov.tw www.post.gov.tw
+www.hct.com.tw www.t-cat.com.tw

@@ -1,0 +1,42 @@
+name: 真實網頁誤判檢查
+# 載入擴充功能實際打開台灣熱門的正常網站，看深層判斷（網頁行為、資料流向、畫面、來源）會不會誤判。
+# 只開 tools/live-sites.txt 裡的正常網站，不連任何詐騙網站。報告存在 reports/live-latest.txt
+
+on:
+  schedule:
+    - cron: '23 3 * * 2' # 每週二 11:23（台灣時間）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: 安裝 Chromium
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: 打開正常網站檢查
+        run: |
+          mkdir -p reports
+          { echo "官網守門員真實網頁誤判檢查（$(date -u +%F)）"; echo; node tools/live-check.mjs live-results.json; } > reports/live-latest.txt
+      - name: 寫入摘要
+        run: |
+          { echo '```'; head -80 reports/live-latest.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 上傳完整結果
+        uses: actions/upload-artifact@v6
+        with:
+          name: live-results
+          path: live-results.json
+      - name: 提交報告
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add reports/live-latest.txt
+          if git diff --cached --quiet; then echo "報告沒有變化"; else git commit -m "真實網頁誤判檢查報告 $(date -u +%F)" && git pull --rebase origin main && git push; fi

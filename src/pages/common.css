@@ -66,6 +66,12 @@ input[type="text"], input[type="url"], textarea {
 .verdict .host { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; margin-top: 2px; }
 .verdict .host b { font-size: 14px; }
 .verdict ul { margin: 10px 0 0; padding-left: 18px; }
+.verdict .layers { margin-top: 8px; display: grid; gap: 8px; }
+.verdict .layer ul { margin: 4px 0 0; }
+.verdict .layer-tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: rgba(110, 119, 129, .14); color: var(--muted); }
+.verdict details.deep { margin-top: 10px; font-size: 13px; }
+.verdict details.deep summary { cursor: pointer; color: var(--muted); }
+.verdict details.deep ul { margin-top: 6px; }
 .verdict li { margin: 3px 0; }
 .verdict .channels { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--green-bg); font-size: 13px; }
 .verdict .channels b { display: block; margin-bottom: 2px; }

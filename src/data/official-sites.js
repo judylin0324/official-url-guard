@@ -505,6 +505,12 @@ export const OFFICIAL_SITES = [
 ];
 
 // 官方平台上「任何人都能建立內容」的地方：網域是真的，但內容不代表官方。
+// 很可能是官方服務、但還沒查到官方公告可以確認的網域：不判危險，只提醒從官方 App 或官網查看
+// （名稱像品牌，網址規則原本會判成冒名）
+export const UNCONFIRMED_SERVICE_DOMAINS = {
+  'ibongift.com': { service: '統一超商「i禮讚」電子禮券', how: '請改從 i禮讚 App 或 gift.ibon.com.tw 查看票券' },
+};
+
 export const USER_CONTENT_RULES = [
   { host: 'sites.google.com', note: 'Google 協作平台網站（任何人都能建立）' },
   { host: 'docs.google.com', note: 'Google 文件／表單（任何人都能建立）' },

@@ -461,3 +461,40 @@ test('小額誘餌與正確繳費管道', () => {
   const cht = assessMessage(CHT_MAIL, ctx).items[0];
   assert.ok(cht.channels && cht.channels.items[0].url.includes('cht.com.tw'));
 });
+
+// ───────── 2026/11 每週評估的漏判與誤判 ─────────
+test('電商平台（CYBERBIZ、Shopify、SHOPLINE）上的一般商店：結帳頁不會被判危險', () => {
+  for (const url of ['https://handmade-tea.cyberbiz.co/checkout', 'https://handmade-tea.myshopify.com/checkout', 'https://handmade-tea.shoplineapp.com/checkout']) {
+    assert.notEqual(assessUrl(url, ctx).level, 'danger', url);
+    assert.notEqual(page(url, { title: '結帳', bodyText: '信用卡付款', fields: { card: true } }).level, 'danger', url);
+  }
+  // 名稱像品牌的平台商店（一卡通在 CYBERBIZ 開的票卡商店）：提醒確認，不判危險
+  const ipass = assessUrl('https://ipass.cyberbiz.co/', ctx);
+  assert.equal(ipass.level, 'caution');
+  assert.match(ipass.reasons.find((r) => r.weight > 0).text, /電商平台/);
+  // 平台商店自稱銀行、要你輸入網銀密碼與驗證碼：照樣危險
+  assert.equal(page('https://ctbc-verify.myshopify.com/login', { title: '中國信託 網路銀行登入', bodyText: '', fields: { password: true, otp: true } }).level, 'danger');
+  // 免費架站平台不受影響
+  assert.equal(assessUrl('https://ctbc-login.github.io/', ctx).level === 'unknown', false);
+});
+
+test('冒充 PChome 的 pc24 網域、一頁式購物詐騙架站程式的網址格式', () => {
+  assert.equal(assessUrl('https://topbuypc24.com/uxinwni', ctx).level, 'caution');
+  assert.equal(assessUrl('https://justfunpc24.com/sqanw94#/login', ctx).level, 'caution');
+  for (const u of ['https://jeksvt.com/item/JZHG/22105.html?campaign_id=23854615497940072', 'https://tw.ashersanc.online/k8a51114m800', 'https://jpedcf.shop/c/DGrCVtacOHWS7MFx7Ft?p=BJ6q89']) {
+    const v = assessUrl(u, ctx);
+    assert.ok(['caution', 'danger'].includes(v.level), u);
+    assert.ok(v.reasons.some((r) => /一頁式購物/.test(r.text)), u);
+  }
+  // 正常購物網站的網址不受影響
+  assert.equal(assessUrl('https://www.ruten.com.tw/item/show?21234', ctx).level, 'official');
+  assert.ok(!assessUrl('https://shop.example.com/item/abc/12.html', ctx).reasons.some((r) => /一頁式購物/.test(r.text)));
+});
+
+test('很可能是官方服務但還沒確認的網域（i禮讚 ibongift.com）：只提醒；冒用它的變體照樣危險', () => {
+  const v = assessUrl('https://ibongift.com/Tickets/ABC123', ctx);
+  assert.equal(v.level, 'caution');
+  assert.match(v.reasons.find((r) => r.weight > 0).text, /i禮讚/);
+  assert.equal(assessUrl('https://ibongift-tw.com/Tickets/ABC123', ctx).level, 'danger');
+  assert.equal(assessUrl('https://ibon-gift.top/', ctx).level, 'danger');
+});

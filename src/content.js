@@ -21,6 +21,8 @@
     otpExclude: /(圖形|captcha|圖片|驗證圖)/i,
     idNumber: /(身分證|身份證|national.?id|統一證號|居留證)/i,
     bankAccount: /(銀行帳號|帳戶號碼|存款帳號|匯款帳號|網銀|網路銀行|使用者代號|bank.?account|account.?(number|no))/i,
+    // 提款卡、晶片金融卡密碼：任何網站都不會要你在網頁上輸入
+    pin: /(提款卡密碼|金融卡密碼|晶片(金融)?卡密碼|ATM\s*密碼|卡片密碼|\bATM\s*PIN\b|\bPIN\s*(code|碼)|暗証番号)/i,
   };
   const SKIP_TYPES = new Set(['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'reset', 'file', 'range', 'color']);
 
@@ -62,7 +64,7 @@
   }
 
   function detectFields() {
-    const f = { card: false, cvv: false, expiry: false, password: false, otp: false, idNumber: false, bankAccount: false };
+    const f = { card: false, cvv: false, expiry: false, password: false, otp: false, idNumber: false, bankAccount: false, pin: false };
     let shortRun = 0;
     for (const el of allInputs()) {
       const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
@@ -74,6 +76,7 @@
       if (ac === 'one-time-code' || (RE.otp.test(info) && !RE.otpExclude.test(info))) f.otp = true;
       if (RE.idNumber.test(info)) f.idNumber = true;
       if (RE.bankAccount.test(info)) f.bankAccount = true;
+      if (RE.pin.test(info)) f.pin = true;
       if (/^[0x•*\d]{4}[\s-][0x•*\d]{4}[\s-][0x•*\d]{4}/i.test(el.placeholder || '')) f.card = true;
       // 拆成四格、每格四碼的卡號輸入框
       shortRun = el.maxLength === 4 ? shortRun + 1 : 0;
@@ -324,6 +327,107 @@
     if (changed && !overlayShown) { checks = Math.min(checks, MAX_CHECKS - 1); check(); }
   }
 
+  // ───────── 畫面偽造：網頁上畫出來的網址列、顯示的官方網址、整頁圖片化、叫你按 Win+R 貼上 ─────────
+  const URLISH = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/?#:][^\s]*)?$/i;
+  const DOMAIN_IN_TEXT = /(?:https?:\/\/)?((?:[a-z0-9-]+\.)+(?:gov\.tw|com\.tw|org\.tw|net\.tw|edu\.tw|gov\.taipei|go\.jp|com|tw|net|org|jp))(?![a-z0-9-])/gi;
+  const selfHost = location.hostname.replace(/^www\./, '');
+  // 假網址列一定跟著要你輸入密碼、卡號的假視窗：往上找 6 層內有沒有這類欄位（不算到整個 body）
+  function nearSensitiveInput(el) {
+    for (let a = el, i = 0; a && a !== document.body && i < 6; a = a.parentElement, i++) {
+      if (!a.querySelectorAll) continue;
+      if (a.querySelector('input[type="password"], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]')) return true;
+      for (const inp of [...a.querySelectorAll('input')].slice(0, 12)) {
+        const info = describe(inp);
+        if ((RE.card.test(info) && !RE.cardExclude.test(info)) || RE.otp.test(info) || RE.pin.test(info)) return true;
+      }
+    }
+    return false;
+  }
+  function collectVisual() {
+    const out = { urlBars: [], shownUrls: [], textChars: 0, imageRatio: 0, clickFix: false };
+    const addHost = (arr, raw, how) => {
+      const h = String(raw || '').toLowerCase().replace(/^www\./, '');
+      if (!h || h === selfHost || selfHost.endsWith('.' + h) || arr.some((x) => x.host === h) || arr.length >= 6) return;
+      arr.push({ host: h, how });
+    };
+    // 1. 假網址列：唯讀輸入框裡放網址、樣式像網址列的元素、鎖頭圖示旁邊的網址
+    for (const inp of [...document.querySelectorAll('input[readonly], input[disabled]')].slice(0, 60)) {
+      const m = String(inp.value || '').trim().match(URLISH);
+      if (m && isVisible(inp) && nearSensitiveInput(inp)) addHost(out.urlBars, m[1], '唯讀的網址欄');
+    }
+    const styled = document.querySelectorAll('[class*="url" i], [id*="url" i], [class*="address" i], [class*="addr" i], [class*="omnibox" i], [class*="browser" i], [class*="location-bar" i]');
+    for (const el of [...styled].slice(0, 100)) {
+      if (el.children.length > 4 || !isVisible(el)) continue;
+      const raw = String(el.innerText || el.value || '').trim();
+      const t = raw.replace(/^[\s🔒🔐]+/u, '').trim();
+      // 網址列會顯示完整網址（https://）或鎖頭；一般「粉絲專頁 facebook.com/…」連結不算
+      const m = t.length <= 120 && (/^https?:\/\//i.test(t) || /^[🔒🔐]/u.test(raw)) && t.match(URLISH);
+      if (m && nearSensitiveInput(el)) addHost(out.urlBars, m[1], '樣式像網址列');
+    }
+    const locks = document.querySelectorAll('[class*="lock" i], img[src*="lock" i], img[alt*="lock" i], img[alt*="鎖"]');
+    for (const el of [...locks].slice(0, 40)) {
+      const p = el.parentElement;
+      const t = p ? String(p.innerText || '').replace(/^[\s🔒🔐]+/u, '').trim() : '';
+      const m = t.length <= 120 && t.match(URLISH);
+      if (m && isVisible(p) && nearSensitiveInput(p)) addHost(out.urlBars, m[1], '鎖頭圖示旁的網址');
+    }
+    try {
+      const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(), i = 0; n && i < 4000; n = walker.nextNode(), i++) {
+        const t = n.nodeValue;
+        if (!t || !/[🔒🔐]/u.test(t)) continue;
+        const m = t.replace(/^[\s🔒🔐]+/u, '').trim().match(URLISH);
+        if (m && n.parentElement && isVisible(n.parentElement) && nearSensitiveInput(n.parentElement)) addHost(out.urlBars, m[1], '鎖頭圖示旁的網址');
+      }
+    } catch { /* 忽略 */ }
+    // 2. 頁首、標題裡寫著的網址（詐騙頁常在頁首寫上官方網址讓人安心）
+    const head = [document.title, ...[...document.querySelectorAll('header, h1, h2, nav, [class*="header" i]')].slice(0, 8).map((e) => String(e.innerText || '').slice(0, 300))].join('\n');
+    for (const m of head.matchAll(DOMAIN_IN_TEXT)) addHost(out.shownUrls, m[1], '頁首');
+    // 3. 整頁圖片化：文字很少、畫面大多是圖片（把官網截圖當背景，避開文字檢查）
+    try {
+      const vw = window.innerWidth || 1, vh = Math.min(Math.max(document.documentElement.scrollHeight, window.innerHeight || 1), 3000);
+      out.textChars = String(document.body ? document.body.innerText : '').replace(/\s+/g, '').length;
+      let area = 0;
+      const boxes = [...document.querySelectorAll('img, canvas, svg, picture, video')].slice(0, 200);
+      for (const el of [...document.querySelectorAll('body, body > *, body > * > *')].slice(0, 200)) {
+        const bg = getComputedStyle(el).backgroundImage;
+        if (bg && bg !== 'none' && /url\(/.test(bg)) boxes.push(el);
+      }
+      for (const el of boxes) {
+        const r = el.getBoundingClientRect();
+        const w = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+        const h = Math.max(0, Math.min(r.bottom + window.scrollY, vh) - Math.max(r.top + window.scrollY, 0));
+        area += w * h;
+      }
+      out.imageRatio = Math.min(1, area / (vw * vh));
+    } catch { /* 忽略 */ }
+    // 4. 假驗證（ClickFix）：叫你按 Win+R、貼上、Enter
+    const body = String(document.body ? document.body.innerText : '').slice(0, 20000);
+    const runKey = /(Win(dows)?\s*(鍵|key|徽標鍵)?\s*[+＋]\s*R\b|⊞\s*[+＋]?\s*R\b|Windows.{0,12}R\s*鍵|「執行」視窗|Run\s*dialog|終端機|Terminal|PowerShell)/i;
+    const pasteKey = /(Ctrl\s*[+＋]\s*V|⌘\s*[+＋]?\s*V|Command\s*[+＋]\s*V|貼上|paste)/i;
+    // 一般電腦教學也會寫「按 Win+R、貼上」，所以要同時出現「驗證你是真人」這類說法
+    out.clickFix = runKey.test(body) && pasteKey.test(body) && /(驗證|verify|verification|robot|機器人|人類|真人|human|CAPTCHA)/i.test(body);
+    return out;
+  }
+
+  // page-behavior.js（網頁環境）回報的網頁行為：資料流向、剪貼簿、困住使用者、反除錯
+  let behavior = null;
+  let behaviorTimer = null;
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (e.source !== window || !d || d.__oug !== 'behavior' || !d.state || typeof d.state !== 'object') return;
+    const s = d.state;
+    behavior = {
+      flow: Array.isArray(s.flow) ? s.flow.slice(0, 40).filter((x) => x && typeof x.host === 'string').map((x) => ({ host: x.host.slice(0, 253), via: String(x.via || '').slice(0, 12), macros: x.macros === true })) : [],
+      clipboard: s.clipboard && typeof s.clipboard === 'object' ? { how: String(s.clipboard.how || '').slice(0, 20), keyword: String(s.clipboard.keyword || '').slice(0, 30), withoutClick: s.clipboard.withoutClick === true } : null,
+      backTrap: s.backTrap === true, unloadTrap: s.unloadTrap === true, debuggerTrap: s.debuggerTrap === true,
+      blockContext: s.blockContext === true || Boolean(document.body && /return\s+false/.test(document.body.getAttribute('oncontextmenu') || '')),
+    };
+    clearTimeout(behaviorTimer);
+    behaviorTimer = setTimeout(() => { if (deepCheck && !overlayShown) { checks = Math.min(checks, MAX_CHECKS - 1); check(); } }, 600);
+  });
+  try { window.postMessage({ __oug: 'behavior-hello' }, '*'); } catch { /* 忽略 */ }
+
   function collectSignals() {
     const text = (el, max) => ((el && (el.innerText || el.textContent)) || '').slice(0, max);
     const identity = [];
@@ -351,6 +455,8 @@
       qr: qrTexts.slice(0, 10),
       logo: logoMatches,
       ai: aiResult,
+      behavior,
+      visual: collectVisual(),
     };
   }
 
@@ -399,10 +505,12 @@
     .head.dark { background: #24292f; }
     .ask { font-size: 16px; margin: 0 0 12px; }
     .ask b { color: #cf222e; }
+    .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: #ffebe9; color: #cf222e; vertical-align: 1px; }
     .toast { position: fixed; right: 16px; bottom: 16px; max-width: 360px; z-index: 2147483647; background: #1f2328; color: #fff; padding: 14px 16px; border-radius: 12px; font-size: 14px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
     @media (max-width: 520px) { .bar { flex-wrap: wrap; } }
   `;
 
+  const LAYER_NAME = { url: '網址', content: '網頁內容', visual: '畫面', behavior: '網頁行為', flow: '資料流向', chain: '來源' };
   let root = null;
   function ui() {
     if (root) return root;
@@ -510,7 +618,7 @@
         ]),
         el('div', { class: 'body' }, [
           facts,
-          el('ul', {}, top.map((x) => el('li', { text: x.text }))),
+          el('ul', {}, top.map((x) => el('li', {}, [LAYER_NAME[x.layer] && x.layer !== 'url' && x.layer !== 'content' ? el('span', { class: 'tag', text: LAYER_NAME[x.layer] }) : null, x.text]))),
           channelsBlock(v.page && v.page.channels),
           el('div', { class: 'btns' }, [
             el('button', { class: 'primary', text: '離開這個網頁', on: { click: () => send({ type: 'leave' }) } }),
