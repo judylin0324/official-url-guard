@@ -1,0 +1,12 @@
+官網守門員真實網頁誤判檢查（2026-11-30）
+
+真實網頁誤判檢查：開啟 109／113 個正常網站｜危險 0｜可疑 0｜官方 79
+網頁行為出現次數（正常網站也常見的行為，單獨出現不該警告）： {}
+
+── 有警告或有深層理由的網站（0）──
+
+── 打不開（4，多半是擋國外連線）──
+www.ezding.com.tw：page.goto: net::ERR_NAME_NOT_RESOLVED at https://www.ezding.com.tw/
+irs.thsrc.com.tw：page.goto: Timeout 30000ms exceeded.
+www.chahwa.com.tw：page.goto: Timeout 30000ms exceeded.
+www.t-cat.com.tw：page.goto: Timeout 30000ms exceeded.
