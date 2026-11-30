@@ -39,7 +39,7 @@ async function visit(site) {
       return t ? (await chrome.storage.session.get('verdict:' + t.id))['verdict:' + t.id] || null : null;
     }, page.url());
     results.push({
-      site, url: page.url(), level: v ? v.level : 'none',
+      site, url: page.url(), level: v ? v.level : 'none', deepChecked: Boolean(v && v.page),
       reasons: (v?.reasons || []).map((r) => ({ layer: r.layer, weight: r.weight, text: r.text })),
       behavior: v?.page?.behavior || null,
       flow: (v?.page?.flow || []).map((f) => f.host),
@@ -56,9 +56,17 @@ await ctx.close();
 const ok = results.filter((r) => !r.error);
 const count = (lv) => ok.filter((r) => r.level === lv).length;
 console.log(`真實網頁誤判檢查：開啟 ${ok.length}／${results.length} 個正常網站｜危險 ${count('danger')}｜可疑 ${count('caution')}｜官方 ${count('official') + count('gov')}`);
+// 官方網站不做內容與深層分析；其餘網站都會看網頁行為、資料流向、畫面與來源
+const checked = ok.filter((r) => r.deepChecked);
+console.log(`做了深層檢查的非官方網站：${checked.length} 個`);
 const seen = {};
-for (const r of ok) for (const [k, val] of Object.entries(r.behavior || {})) if (val && (!Array.isArray(val) || val.length)) seen[k] = (seen[k] || 0) + 1;
-console.log('網頁行為出現次數（正常網站也常見的行為，單獨出現不該警告）：', JSON.stringify(seen));
+for (const r of checked) for (const [k, val] of Object.entries(r.behavior || {})) if (val) seen[k] = (seen[k] || 0) + 1;
+const NAME = { backTrap: '困住上一頁', clipboard: '寫入剪貼簿指令', debuggerTrap: 'debugger 陷阱', unloadTrap: '離開時挽留', blockContext: '封鎖右鍵' };
+console.log('網頁行為出現次數（正常網站也可能有，單獨出現不該警告）：' + (Object.entries(seen).map(([k, n]) => `${NAME[k] || k} ${n}`).join('、') || '無'));
+const hosts = {};
+for (const r of checked) for (const h of new Set(r.flow)) hosts[h] = (hosts[h] || 0) + 1;
+const top = Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 12);
+console.log(`有把資料送到其他網站的：${checked.filter((r) => r.flow.length).length} 個；最常見的去處：${top.map(([h, n]) => `${h}（${n}）`).join('、') || '無'}`);
 const flagged = ok.filter((r) => ['danger', 'caution'].includes(r.level) || r.reasons.some((x) => DEEP.includes(x.layer) && x.weight > 0));
 console.log(`\n── 有警告或有深層理由的網站（${flagged.length}）──`);
 for (const r of flagged) {

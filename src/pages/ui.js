@@ -61,7 +61,8 @@ export function deepNode(v) {
   if (p.chain && p.chain.length) rows.push(h('li', {}, [h('b', { text: '來源：' }), [...p.chain.map((c) => c.host), v.displayHost || v.host].join(' → ')]));
   if (p.flow && p.flow.length) rows.push(h('li', {}, [h('b', { text: '資料會送到：' }), p.flow.map((f) => (f.kind ? `${f.host}（${f.kind}）` : f.host)).join('、')]));
   if (p.behavior) {
-    const b = [p.behavior.clipboard && '寫入剪貼簿', p.behavior.backTrap && '困住上一頁', p.behavior.debuggerTrap && '阻止檢查'].filter(Boolean);
+    const b = [p.behavior.clipboard && '寫入剪貼簿', p.behavior.backTrap && '困住上一頁', p.behavior.debuggerTrap && '阻止檢查',
+      p.behavior.blockContext && '封鎖右鍵', p.behavior.unloadTrap && '離開時挽留'].filter(Boolean);
     rows.push(h('li', {}, [h('b', { text: '網頁行為：' }), b.length ? b.join('、') : '沒有發現異常']));
   }
   return h('details', { class: 'deep' }, [h('summary', { text: '這一頁的深層檢查' }), h('ul', {}, rows)]);

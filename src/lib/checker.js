@@ -1259,7 +1259,10 @@ export function assessPage(signals, ctx, base) {
       qr: qr.items.length ? qr.items.slice(0, 5) : null,
       flow: deep.flow.length ? deep.flow.slice(0, 10) : null,
       chain: deep.chain.length ? deep.chain : null,
-      behavior: Object.keys(beh).length ? { backTrap: Boolean(beh.backTrap), clipboard: Boolean(beh.clipboard), debuggerTrap: Boolean(beh.debuggerTrap) } : null,
+      behavior: Object.keys(beh).length ? {
+        backTrap: Boolean(beh.backTrap), clipboard: Boolean(beh.clipboard), debuggerTrap: Boolean(beh.debuggerTrap),
+        unloadTrap: Boolean(beh.unloadTrap), blockContext: Boolean(beh.blockContext),
+      } : null,
       ai: ai ? { org: ai.org, matched: aiClaim ? aiClaim.site.name : aiGov ? '政府機關' : null } : null,
       // 有要錢或要秘密、而且判定可疑以上時，告訴使用者正確的繳費管道
       channels: (money || creds.length || themes.length) ? paymentChannels(`${rawAll}\n${themes.join(' ')}`, claim && claim.site) : null,
