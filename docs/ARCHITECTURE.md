@@ -99,6 +99,6 @@ feed/blocklist.txt ──發布──▶ https://judylin0324.github.io/official-
 1. LINE 機器人已完成，等待部署：需要申請 LINE 官方帳號與 Cloudflare 帳號，執行 `line-bot/setup.cmd`（見 `line-bot/README.md`）。部署後要在真實的 LINE 上確認卡片版面。
 2. 上架 Chrome 線上應用程式商店、Edge 外掛商店；Firefox 版（含 Android）。
 3. 程式重整：`checker.js`、`content.js`、`background.js` 依職責拆檔；判斷規則裡的詞彙表資料化並線上更新。
-4. 24 個機構還沒有 Logo 指紋（2026/11/12 在台灣補跑後 422／446 個有指紋）：多半是網站要求通過驗證畫面或連不上（中國信託、王道銀行、拓元售票等）。
+4. 23 個機構還沒有 Logo 指紋（2026/11/12 在台灣補跑後 422／446 個有指紋，11/29 每週更新後 423 個）：多半是網站要求通過驗證畫面或連不上（中國信託、王道銀行、拓元售票等）。
 5. 裝置端 AI 尚未在真正內建模型的 Chrome 上驗證。
 6. 簡訊與通訊軟體網頁版的選擇器只用模擬頁面測試過，需要在真實帳號上確認。

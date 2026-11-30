@@ -19,9 +19,12 @@ export const HOSTING_PLATFORMS = [
   'hopto.org', 'zapto.org', 'sytes.net', 'linkpc.net', 'my.canva.site', 'canva.site',
   'notion.site', 'gitbook.io', 'surge.sh', 'tiiny.site', 'yolasite.com', 'jimdosite.com',
   'godaddysites.com', 'webnode.page', 'site123.me', 'ucoz.net', 'googleusercontent.com', 'up.railway.app', 'pages.github.io',
-  'web.core.windows.net', 'blob.core.windows.net', 'myshopify.com', 'shopline.tw', 'cyberbiz.co', 'weebly.com', 'tilda.ws',
+  'web.core.windows.net', 'blob.core.windows.net', 'myshopify.com', 'shopline.tw', 'shoplineapp.com', 'cyberbiz.co', 'weebly.com', 'tilda.ws',
   'chatgpt.site', 'lovable.app', 'bolt.host', 'replit.dev', 'streamlit.app', 'gradio.live', 'hf.space',
 ];
+
+// 電商開店平台：品牌和小店都在上面開店、收款是正常功能，不能和免費架站平台一樣看待
+export const COMMERCE_PLATFORMS = new Set(['myshopify.com', 'shopline.tw', 'shoplineapp.com', 'cyberbiz.co', 'square.site']);
 
 const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 
@@ -68,6 +71,7 @@ export function parseHost(hostname) {
     sub: labels.slice(0, labels.length - suffixLen - 1).join('.'),
     isIp: false,
     platform,
+    commerce: COMMERCE_PLATFORMS.has(platform),
   };
 }
 

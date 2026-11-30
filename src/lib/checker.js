@@ -13,6 +13,7 @@ import { labelScore } from './label-model-core.js';
 import {
   OFFICIAL_SITES, USER_CONTENT_RULES, GOV_ALIASES, GOV_PROGRAMS, PAYMENT_THEMES, BENEFIT_THEMES, TRANSFER_KEYWORDS,
   STORE_CODE_KEYWORDS, CRYPTO_KEYWORDS, INVESTMENT_GUARANTEE, INVESTMENT_HYPE, ANTI_FRAUD_WORDS,
+  UNCONFIRMED_SERVICE_DOMAINS,
 } from '../data/official-sites.js';
 
 export const DANGER_SCORE = 60;
@@ -21,6 +22,13 @@ export const CAUTION_SCORE = 30;
 const SENSITIVE_CATEGORIES = new Set(['政府機關', '公用事業', '銀行', '證券金融', '保險', '支付', '物流', '加密貨幣']);
 // 這些類別的名稱常以「付款方式」出現在一般商店結帳頁，所以只在網頁標題自稱時才算冒名
 const TITLE_ONLY_CATEGORIES = new Set(['支付', '網路服務']);
+
+// 一頁式購物詐騙架站程式的網址格式（依 TWNIC 停止解析的詐騙網址整理）
+const ONE_PAGE_KIT_PATHS = [
+  /^\/item\/[A-Za-z0-9]{2,12}\/\d{3,6}\.html(\?|$)/, // /item/JZHG/22105.html
+  /^\/c\/[A-Za-z0-9]{12,}\?p=[A-Za-z0-9]{4,}/, // /c/DGrCVtacOHWS7MFx7Ft?p=BJ6q89
+  /^\/k[a-z0-9]{8,11}00\/?(\?|$)/, // /k8a51114m800
+];
 
 export const SHORTENERS = new Set([
   'bit.ly', 'tinyurl.com', 'reurl.cc', 'lihi.cc', 'lihi1.cc', 'lihi1.com', 'pse.is', 'ppt.cc', 'is.gd', 'cutt.ly',
@@ -549,7 +557,8 @@ function assessUrlCore(raw, ctx, extra = {}) {
       const typo = where === 'prefix-typo';
       // 品牌字後面接的是一個完整的長單字（youtuberepeat），比接上亂碼（shopeeta、shopeelem）更可能是正常網站
       const rest = where === 'suffix' ? compactLabel.slice(0, -stem.length) : compactLabel.slice(stem.length);
-      const longWord = rest.length >= 5 && !AFFIX_SEQ.test(rest);
+      // 含數字的品牌字（pc24）不是一般單字，接什麼字都不像正常網站
+      const longWord = rest.length >= 5 && !AFFIX_SEQ.test(rest) && !/\d/.test(stem);
       // 品牌字後面只接 1～3 個亂碼字母（rakutenccb、rakutenxk）：正常的品牌延伸網域通常接完整單字
       const junk = where === 'prefix' && /^[bcdfghjklmnpqrstvwxz]{2,3}$/.test(rest);
       // 品牌字在結尾（ssstwitter、vapeshopee）多半是第三方工具或商店名，只算輕微線索
@@ -566,6 +575,17 @@ function assessUrlCore(raw, ctx, extra = {}) {
         break;
       }
     }
+  }
+
+  // 很可能是官方服務但還沒確認的網域（ibongift.com）：只提醒，不判危險
+  const unconfirmed = UNCONFIRMED_SERVICE_DOMAINS[p.registrable];
+  if (imp && unconfirmed) {
+    imp = { ...imp, weight: Math.min(imp.weight, 30), text: `這個網址常出現在${unconfirmed.service}的簡訊裡，可能是官方服務，但不在官方網站清單中；${unconfirmed.how}` };
+  }
+
+  // 電商平台上的商店：名稱像品牌，可能是官方授權商店，也可能是冒牌；只提醒確認，不直接判危險
+  if (imp && p.commerce) {
+    imp = { ...imp, weight: Math.min(imp.weight, 45), text: `${imp.text}。這是電商平台（${p.platform}）上的商店，可能是官方授權商店，也可能是冒牌；請從官網或官方 App 的連結進入` };
   }
 
   if (imp) {
@@ -591,7 +611,11 @@ function assessUrlCore(raw, ctx, extra = {}) {
     const how = tldRisk >= 30 ? '最常用' : tldRisk >= 22 ? '常用' : '較常用';
     reasons.push({ text: `「.${tld}」是台灣詐騙網址${how}的網域後綴`, weight: tldRisk });
   }
-  if (p.platform) reasons.push({ text: `架在免費架站平台（${p.platform}）上，任何人都能建立這種網址`, weight: 25 });
+  if (p.commerce) reasons.push({ text: `這是電商平台（${p.platform}）上的商店，商店名稱由店家自取`, weight: 0 });
+  else if (p.platform) reasons.push({ text: `架在免費架站平台（${p.platform}）上，任何人都能建立這種網址`, weight: 25 });
+  // 一頁式購物詐騙常用架站程式的網址格式（TWNIC 停止解析的詐騙網址中，/item/代碼/數字.html 就有 134 個）
+  const kitPath = ONE_PAGE_KIT_PATHS.find((re) => re.test(u.pathname + u.search));
+  if (kitPath && !p.commerce) reasons.push({ text: '網址格式和一頁式購物詐騙常用的架站程式相同，下單前請先查證賣家', weight: 30 });
   // 網域名稱小模型：只在沒有其他冒名線索時補充，且只是輔助分數
   if (ctx.labelModel && !imp && !p.isIp && !p.platform && !isShortener && p.label.length >= 3) {
     const ms = labelScore(p.label, ctx.labelModel);
