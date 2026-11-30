@@ -45,6 +45,15 @@ function makeSandbox(threads, lists) {
   return { sandbox, triggers, cache };
 }
 
+/** 載入引擎與 Code.gs，回傳可以執行程式碼的函式 */
+function loadGmail(threads) {
+  const { sandbox } = makeSandbox(threads, { twnic: '', g0v: '' });
+  vm.createContext(sandbox);
+  vm.runInContext(buildEngine(), sandbox);
+  vm.runInContext(readFileSync(new URL('../gmail/Code.gs', import.meta.url), 'utf8'), sandbox);
+  return (code) => vm.runInContext(code, sandbox);
+}
+
 let nextId = 1;
 function thread(from, subject, plain, html, minutesAgo = 5) {
   const msg = {
@@ -58,6 +67,53 @@ function thread(from, subject, plain, html, minutesAgo = 5) {
     getMessages() { return this.msgs; }, addLabel(l) { this.labels.push(l.getName()); }, moveToArchive() { this.archived = true; }, moveToSpam() { this.spam = true; },
   };
 }
+
+test('Gmail：故意寫壞的信不會中斷掃描，後面的詐騙信照樣處理', () => {
+  const bad = thread('客服 <a@example.com>', '加我好友', '加我 https://line.me/ti/p/%zz', '<a href="https://line.me/ti/p/%zz">加好友</a>');
+  const scam = thread('監理服務網 <a@example.net>', '罰單', '【監理服務網】請至 https://mvdis-gov-tw.cc/pay 繳納', '<a href="https://mvdis-gov-tw.cc/pay">繳納</a>');
+  const run = loadGmail([bad, scam]);
+  const counts = run('scanInbox()');
+  assert.equal(counts.checked, 2);
+  assert.equal(counts.failed, 0);
+  assert.deepEqual(scam.labels, ['官網守門員/疑似詐騙']);
+});
+
+test('Gmail：判斷程式出錯時標成「請小心」，不會當成沒問題，也不影響其他信', () => {
+  const odd = thread('a@example.com', '讓引擎出錯', '內容', '');
+  const scam = thread('監理服務網 <a@example.net>', '罰單', '【監理服務網】請至 https://mvdis-gov-tw.cc/pay 繳納', '<a href="https://mvdis-gov-tw.cc/pay">繳納</a>');
+  const run = loadGmail([odd, scam]);
+  run("var real = OUG.assessMessage; OUG.assessMessage = function (t, c, o) { if (t.indexOf('讓引擎出錯') === 0) throw new Error('測試'); return real(t, c, o); };");
+  run('scanInbox()');
+  assert.deepEqual(odd.labels, ['官網守門員/請小心']);
+  assert.equal(odd.archived, false);
+  assert.deepEqual(scam.labels, ['官網守門員/疑似詐騙']);
+});
+
+test('Gmail：某封信暫時讀不到時，其他信照常檢查，下次再檢查那一封', () => {
+  // 那封信 20 分鐘前寄到：如果把「上次檢查時間」更新成現在，下次就找不到它了
+  const flaky = thread('監理服務網 <a@example.net>', '罰單', '【監理服務網】請至 https://mvdis-gov-tw.cc/pay 繳納', '<a href="https://mvdis-gov-tw.cc/pay">繳納</a>', 20);
+  const body = flaky.msgs[0].getBody;
+  flaky.msgs[0].getBody = () => { throw new Error('Gmail 暫時無法使用'); };
+  const ok = thread('朋友 <friend@example.com>', '聚餐', '週六晚上七點見', '<p>週六晚上七點見</p>');
+  const run = loadGmail([flaky, ok]);
+  const first = run('scanInbox()');
+  assert.equal(first.checked, 1);
+  assert.equal(first.failed, 1);
+  assert.deepEqual(flaky.labels, []);
+  flaky.msgs[0].getBody = body;
+  const second = run('scanInbox()');
+  assert.equal(second.checked, 1); // 只檢查上次沒檢查到的那一封
+  assert.equal(second.failed, 0);
+  assert.deepEqual(flaky.labels, ['官網守門員/疑似詐騙']);
+});
+
+test('Gmail：話術可疑又附上 LINE 連結，仍然標成「請小心」；只有平台連結不標示', () => {
+  const talk = thread('a <a@example.com>', '出金通知', '先匯稅金才能出金 https://lin.ee/abc123', '<a href="https://lin.ee/abc123">聯絡客服</a>');
+  const plain = thread('店家 <shop@example.com>', '加好友', '歡迎加入我們的官方帳號 https://lin.ee/abc123', '<a href="https://lin.ee/abc123">加入好友</a>');
+  loadGmail([talk, plain])('scanInbox()');
+  assert.deepEqual(talk.labels, ['官網守門員/請小心']);
+  assert.deepEqual(plain.labels, []);
+});
 
 test('Gmail 收件匣過濾：詐騙信移出收件匣、正常信不動', () => {
   // 使用者實際收到的兩封詐騙信（追蹤代碼已替換）

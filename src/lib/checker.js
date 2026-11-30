@@ -14,6 +14,7 @@ import {
   OFFICIAL_SITES, USER_CONTENT_RULES, GOV_ALIASES, GOV_PROGRAMS, PAYMENT_THEMES, BENEFIT_THEMES, TRANSFER_KEYWORDS,
   STORE_CODE_KEYWORDS, CRYPTO_KEYWORDS, INVESTMENT_GUARANTEE, INVESTMENT_HYPE, ANTI_FRAUD_WORDS,
 } from '../data/official-sites.js';
+import { overallVerdict, worstItem } from './verdict.js';
 
 export const DANGER_SCORE = 60;
 export const CAUTION_SCORE = 30;
@@ -212,11 +213,16 @@ export function normalizeLineId(id) {
   return /^[a-z0-9._-]{2,40}$/.test(t) ? t : '';
 }
 
+/** 解開 %xx 編碼；格式錯誤（例如 %zz）就原樣傳回，不讓一個故意寫壞的連結中斷整個檢查 */
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
 /** 從 line.me 加好友網址取出 LINE ID（line.me/ti/p/~abc、line.me/R/ti/p/@abc） */
 export function lineIdFromUrl(u) {
   if (!/^(www\.)?line\.me$/.test(u.hostname)) return '';
   const m = u.pathname.match(/^\/(?:R\/)?ti\/p\/([^/?#]+)/i);
-  return m ? normalizeLineId(decodeURIComponent(m[1])) : '';
+  return m ? normalizeLineId(safeDecode(m[1])) : '';
 }
 
 /**
@@ -731,7 +737,7 @@ export function analyzeQr(texts) {
     }
     const lineScheme = t.match(/^line:\/\/ti\/p\/([^/?#\s]+)/i);
     if (lineScheme) {
-      const id = normalizeLineId(decodeURIComponent(lineScheme[1]));
+      const id = normalizeLineId(safeDecode(lineScheme[1]));
       if (id) out.lineIds.push(id);
       out.chat++;
       out.items.push({ kind: 'chat', display: `LINE 加好友${id ? `（${id}）` : ''}` });
@@ -1178,9 +1184,32 @@ const THREAT = /異常|停權|凍結|扣款|自動續費|續費|罰|違規|吊�
 const FREE_MAIL = new Set(['gmail.com', 'yahoo.com', 'yahoo.com.tw', 'yahoo.co.jp', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com', 'icloud.com',
   'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'mail.com', 'qq.com', '163.com', '126.com', 'yandex.com', 'mail.ru', 'naver.com']);
 
+// 要你把驗證碼交出去：驗證碼附近（15 個字內）有「交給別人」的動作，而且那個動作前面沒有「請勿、不要」。
+// 正常的驗證碼簡訊會寫「請勿告訴他人」「已傳送驗證碼給您」，不能當成索取。
+// 每個動作分開看：「請勿告訴他人，把驗證碼傳給我」前半句是提醒，後半句仍然是索取。
+const CODE_WORD = /驗證碼|復原碼|認證碼|簡訊碼/g;
+const HAND_OVER = /回傳|傳送過來|傳(?![送真統說輸])(?!(?:驗證碼|認證碼|復原碼|簡訊碼|簡訊)?給[您你])給?|截圖|告訴(?![您你])|告知(?![您你])|唸|給(?![您你])/g;
+// 否定詞和動作之間只允許這些字，避免「別擔心把驗證碼給我」「不會騙你，驗證碼給我」也被當成否定
+const NOT_HAND_OVER = new RegExp('(?:請勿|切勿|勿|不要|不可|不得|不應|不會|絕不|千萬別|別)'
+  + '(?:將|把|向|跟|對|以|用|要求|索取|詢問|任意|隨意|隨便|主動|輕易|透過|電話|簡訊|提供|洩漏|洩露|透露|轉|外|分享|您的?|你的?|此|該|這組|本|驗證碼|認證碼|復原碼|簡訊碼|密碼|任何人|他人|別人'
+  + '|(?:回傳|傳給?|截圖|告訴|告知|唸|給|提供)(?:任何人|其他人|他人|別人)?(?=[或及和與、])|[或及和與、])*$');
+function asksToHandOverCode(text) {
+  const codes = [...text.matchAll(CODE_WORD)].map((m) => [m.index, m.index + m[0].length]);
+  if (!codes.length) return false;
+  for (const m of text.matchAll(HAND_OVER)) {
+    const start = m.index, end = start + m[0].length;
+    const near = codes.some(([s, e]) => {
+      const gap = start >= e ? text.slice(e, start) : s >= end ? text.slice(end, s) : null;
+      return gap !== null && gap.length <= 15 && !gap.includes('\n');
+    });
+    if (near && !NOT_HAND_OVER.test(text.slice(Math.max(0, start - 30), start))) return true;
+  }
+  return false;
+}
+
 function messageNotesFor(text, norm, guarantee, themes) {
   const notes = [];
-  if (/(驗證碼|復原碼|認證碼|簡訊碼).{0,15}(傳|給|回傳|截圖|告訴|唸)|(傳|給|回傳|截圖|告訴).{0,15}(驗證碼|復原碼|認證碼|簡訊碼)/.test(text)) {
+  if (asksToHandOverCode(text)) {
     notes.push('對方要你把驗證碼或復原碼交出去。驗證碼等於你帳號的鑰匙，任何人（包括朋友、客服）都不該跟你要。');
   }
   if (/先(付|匯|繳|儲值|轉|墊).{0,24}(才|就|再|退|開通|領|送)|(開通|解鎖|領取|出金).{0,12}(先|需)(付|繳|匯)/.test(text)) {
@@ -1210,7 +1239,8 @@ function findSender(text, given) {
  * @param {string} text 訊息全文
  * @param {object} ctx
  * @param {{ links?: string[], sender?: { name?: string, address?: string } }} options 網頁信箱模式會另外給連結的真正網址與寄件人
- * @returns {{ items: object[], noUrl: boolean, messageNotes: string[], claim: string|null, sender: object|null }}
+ * @returns {{ items: object[], noUrl: boolean, messageNotes: string[], claim: string|null, sender: object|null, overall: string|null, worst: object|null }}
+ *   overall 是整則訊息的燈號、worst 是最需要注意的連結（算法在 verdict.js，各入口直接用，不要另外算）
  */
 export function assessMessage(text, ctx, options = {}) {
   const raw = String(text || '');
@@ -1303,5 +1333,8 @@ export function assessMessage(text, ctx, options = {}) {
   if (hiddenChars) notes.unshift(`內文藏了 ${hiddenChars} 處看不見的字元（例如「Andr​oid」看起來正常，其實中間夾了零寬字元），這是詐騙信躲過濾的手法。`);
   if (obfuscated) notes.unshift(`寄件人或內文把「${claim.display}」拆開、混入字元（${obfuscated}），這是詐騙信躲過濾的手法。`);
   if (sender && sender.problem) notes.unshift(sender.problem);
-  return { items, noUrl: !urls.length, messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender };
+  return {
+    items, noUrl: !urls.length, messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender,
+    overall: overallVerdict(items, notes, sender), worst: worstItem(items),
+  };
 }
