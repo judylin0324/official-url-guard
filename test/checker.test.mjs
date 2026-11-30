@@ -199,6 +199,22 @@ test('從簡訊找出網址（含沒有 https:// 的、排除 email）', () => {
   assert.deepEqual(extractUrls('請至 post-tw.cfd 更新，或來信 abc@gmail.com，或 https://reurl.cc/x7Y。'), ['https://post-tw.cfd', 'https://reurl.cc/x7Y']);
 });
 
+test('找網址：很長又特殊的內容也很快，仍然找得到網址', () => {
+  for (const junk of ['a.'.repeat(50000), 'a-'.repeat(50000), 'a'.repeat(100000), 'ab.'.repeat(30000), `${'x'.repeat(62)}.`.repeat(1500)]) {
+    const text = `${junk} 請看 https://mvdis-gov-tw.cc/pay 或 post-tw.cfd`;
+    const start = performance.now();
+    const r = assessMessage(text, ctx);
+    const ms = performance.now() - start;
+    assert.ok(ms < 3000, `${junk.slice(0, 8)}… 用了 ${Math.round(ms)} 毫秒`);
+    assert.ok(extractUrls(`${junk.slice(0, 400)} https://mvdis-gov-tw.cc/pay`).length > 0);
+    assert.ok(Array.isArray(r.items));
+  }
+  // 超過 40 段：拆成幾筆，最後面的網域仍然找得到
+  const long = `${'aa.'.repeat(60)}mvdis-gov-tw.cc`;
+  assert.ok(extractUrls(`請看 ${long}`).some((u) => u.endsWith('mvdis-gov-tw.cc')), extractUrls(long).join());
+  assert.deepEqual(extractUrls(`a.b.c.d.e.f.post-tw.cfd 和 ${'x'.repeat(63)}.com`), ['https://a.b.c.d.e.f.post-tw.cfd', `https://${'x'.repeat(63)}.com`]);
+});
+
 test('簡訊自稱的機構和連結不一致 → 危險；連結正確 → 官方', () => {
   const lv = (m) => assessMessage(m, ctx).items.map((v) => v.level);
   assert.deepEqual(lv('【監理服務網】您有一筆罰鍰逾期未繳，請至 https://tw-traffic-pay.com/fine 繳納'), ['danger']);
