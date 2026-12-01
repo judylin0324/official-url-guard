@@ -1,14 +1,14 @@
-官網守門員真實網頁誤判檢查（2026-11-30）
+官網守門員真實網頁誤判檢查（2026-12-01）
 
 真實網頁誤判檢查：開啟 109／113 個正常網站｜危險 0｜可疑 0｜官方 79
-做了深層檢查的非官方網站：30 個
-網頁行為出現次數（正常網站也可能有，單獨出現不該警告）：封鎖右鍵 11、離開時挽留 9
-有把資料送到其他網站的：19 個；最常見的去處：stats.g.doubleclick.net（13）、analytics.google.com（12）、www.google.com（10）、www.google-analytics.com（10）、ad.doubleclick.net（9）、fundingchoicesmessages.google.com（5）、bcp.crwdcntrl.net（3）、pagead2.googlesyndication.com（3）、asia.creativecdn.com（2）、c0ec845e2bc1.edge.sdk.awswaf.com（2）、analytics.jbravo.co（1）、objectstorage.ap-tokyo-1.oraclecloud.com（1）
+做了深層檢查的非官方網站：29 個
+網頁行為出現次數（正常網站也可能有，單獨出現不該警告）：封鎖右鍵 10、離開時挽留 9
+有把資料送到其他網站的：18 個；最常見的去處：stats.g.doubleclick.net（13）、analytics.google.com（12）、www.google.com（10）、ad.doubleclick.net（9）、www.google-analytics.com（9）、fundingchoicesmessages.google.com（5）、pagead2.googlesyndication.com（4）、bcp.crwdcntrl.net（3）、n.clarity.ms（2）、c0ec845e2bc1.edge.sdk.awswaf.com（2）、asia.creativecdn.com（2）、analytics.jbravo.co（1）
 
 ── 有警告或有深層理由的網站（0）──
 
 ── 打不開（4，多半是擋國外連線）──
 www.ezding.com.tw：page.goto: net::ERR_NAME_NOT_RESOLVED at https://www.ezding.com.tw/
 irs.thsrc.com.tw：page.goto: Timeout 30000ms exceeded.
-www.chahwa.com.tw：page.goto: net::ERR_ADDRESS_UNREACHABLE at https://www.chahwa.com.tw/
+www.chahwa.com.tw：page.goto: Timeout 30000ms exceeded.
 www.t-cat.com.tw：page.goto: Timeout 30000ms exceeded.
