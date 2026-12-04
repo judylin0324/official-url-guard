@@ -143,7 +143,7 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
       <dt>Android</dt><dd>用 Chrome 開啟本頁，點右上角選單的「加到主畫面」或「安裝應用程式」。之後在簡訊或 LINE 長按訊息，選「分享」→「官網守門員」，就會直接顯示檢查結果。</dd>
       <dt>iPhone</dt><dd>用 Safari 開啟本頁，點「分享」→「加入主畫面」，之後從主畫面開啟再貼上訊息。（iPhone 不支援直接分享到網頁 App。）</dd>
     </dl>
-    <p class="hint">安裝後沒有網路也能檢查。分享過來的訊息一樣只在你的手機上判斷，不會傳到任何地方。</p>
+    <p class="hint">安裝後沒有網路也能檢查。分享過來的訊息由手機上的程式直接接收，只在你的手機上判斷。以前就安裝過的話，請先連上網路、從主畫面打開本頁一次，更新後再使用分享。</p>
   </section>
 
   <section class="panel tips">
@@ -295,24 +295,50 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
   $('msg').addEventListener('input', () => { $('exampleTag').hidden = true; });
   $('clear').addEventListener('click', () => { $('msg').value = ''; $('exampleTag').hidden = true; $('results').replaceChildren(); $('msg').focus(); });
   $('next').addEventListener('click', () => { exampleIndex++; loadExample(exampleIndex); });
-  // 從其他 App「分享」進來（Android 安裝成 App 之後），或用 ?text= 帶入訊息：直接檢查
+  // 從其他 App 帶入訊息，直接檢查。訊息不能送到伺服器，來源有三種：
+  //   1. Android「分享」：sw.js 在手機上收下訊息並暫存，再開啟 #shared；這裡讀完立刻刪除
+  //   2. 其他程式用 #text=訊息 帶入（# 後面的內容，瀏覽器不會送到伺服器）
+  //   3. 舊版已安裝的 App 仍用 ?text=：sw.js 連網前會去掉參數。新程式不要用這種寫法：
+  //      第一次開啟時 sw.js 還沒啟用，訊息會送到伺服器
   // 分享內容可能分散在 title／text／url 三個欄位，合併後一起判斷
-  function sharedText() {
-    const q = new URLSearchParams(location.search);
-    const parts = ['title', 'text', 'url'].map((k) => (q.get(k) || '').trim()).filter(Boolean);
+  function textFrom(params) {
+    const parts = ['title', 'text', 'url'].map((k) => (params.get(k) || '').trim()).filter(Boolean);
     return [...new Set(parts)].join('\n').slice(0, 8000);
   }
-  const shared = sharedText();
-  // 訊息內容不留在網址列與瀏覽紀錄裡
-  if (location.search) { try { history.replaceState(null, '', location.pathname); } catch { /* 忽略 */ } }
+  /** 讀取並刪除 sw.js 暫存的訊息；超過 5 分鐘沒讀取的只刪除、不採用 */
+  async function takeShared() {
+    try {
+      if (!(await caches.has('oug-shared'))) return '';
+      const cache = await caches.open('oug-shared');
+      const hit = await cache.match('__shared');
+      const data = hit ? await hit.json() : null;
+      await caches.delete('oug-shared');
+      return data && Date.now() - data.at < 5 * 60000 ? String(data.text || '') : '';
+    } catch { return ''; }
+  }
+  async function incomingText() {
+    const { hash, search } = location;
+    const text = textFrom(new URLSearchParams(hash.slice(1))) || textFrom(new URLSearchParams(search));
+    // 訊息內容不留在網址列與瀏覽紀錄裡
+    if (search || text || hash === '#shared') { try { history.replaceState(null, '', location.pathname); } catch { /* 忽略 */ } }
+    const shared = await takeShared(); // 每次都讀，確保不會留下沒讀到的訊息
+    return text || (hash === '#shared' ? shared : '');
+  }
+  function showIncoming(text) {
+    $('msg').value = text;
+    $('exampleTag').hidden = true;
+    run();
+    $('results').scrollIntoView({ block: 'start' });
+  }
+  // 網頁已經開著時再帶入訊息：只有 # 後面改變，不會重新載入
+  window.addEventListener('hashchange', () => incomingText().then((text) => { if (text) showIncoming(text); }));
   // 已經安裝成 App（獨立視窗）就不用再顯示安裝說明
   if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) $('installTips').hidden = true;
   // 離線支援：只有放在 https 網站、而且有 manifest 的完整網頁才註冊（Artifact 預覽、直接開啟檔案時略過）
-  if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
+  if ('serviceWorker' in navigator && window.isSecureContext && /^https?:$/.test(location.protocol) && document.querySelector('link[rel="manifest"]')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   $('stat').textContent = `官方網站清單：${OFFICIAL_SITES.length} 個機構、${OFFICIAL_SITES.reduce((n, s) => n + s.domains.length, 0)} 個網域。`;
-  if (shared) { $('msg').value = shared; $('exampleTag').hidden = true; run(); $('results').scrollIntoView({ block: 'start' }); }
-  else loadExample(0);
+  incomingText().then((text) => { if (text) showIncoming(text); else if (!$('msg').value) loadExample(0); });
 })();
 </script>

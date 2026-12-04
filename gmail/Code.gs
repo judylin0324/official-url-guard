@@ -53,15 +53,23 @@ function scanInbox() {
   var seen = loadSeen_(props);
   var scamLabel = getLabel_(LABEL_SCAM);
   var cautionLabel = getLabel_(LABEL_CAUTION);
-  var counts = { checked: 0, scam: 0, caution: 0 };
+  var counts = { checked: 0, scam: 0, caution: 0, failed: 0 };
   var threads = GmailApp.search('in:inbox after:' + since, 0, 100);
   threads.forEach(function (thread) {
     var worst = null;
     thread.getMessages().forEach(function (msg) {
       if (msg.getDate().getTime() / 1000 < since || seen[msg.getId()]) return;
+      var v;
+      try {
+        v = checkMessage_(msg, ctx);
+      } catch (e) {
+        // 讀不到這封信（例如 Gmail 暫時出錯）：不影響其他信，下次再檢查這一封
+        counts.failed++;
+        console.log('這封信暫時無法檢查，下次再試：' + e);
+        return;
+      }
       seen[msg.getId()] = now;
       counts.checked++;
-      var v = checkMessage_(msg, ctx);
       if (v.overall === 'danger' || (v.overall === 'caution' && worst !== 'danger')) worst = v.overall;
       if (v.overall) console.log('[' + v.overall + '] ' + msg.getSubject() + '｜' + v.reason);
     });
@@ -75,9 +83,10 @@ function scanInbox() {
       counts.caution++;
     }
   });
-  props.setProperty('lastScan', String(now));
+  // 有信沒檢查到時，下次從同一個時間點再找一次（檢查過的信會略過），最多往回 LOOKBACK_HOURS 小時
+  props.setProperty('lastScan', String(counts.failed ? Math.max(last, now - SETTINGS.LOOKBACK_HOURS * 3600) : now));
   saveSeen_(props, seen, now);
-  console.log('檢查 ' + counts.checked + ' 封：疑似詐騙 ' + counts.scam + '、請小心 ' + counts.caution);
+  console.log('檢查 ' + counts.checked + ' 封：疑似詐騙 ' + counts.scam + '、請小心 ' + counts.caution + (counts.failed ? '；' + counts.failed + ' 封下次再檢查' : ''));
   return counts;
 }
 
@@ -95,12 +104,17 @@ function checkMessage_(msg, ctx) {
     if (/^https?:\/\//i.test(href)) links.push(href);
   }
   var text = (msg.getSubject() || '') + '\nFrom: ' + from + '\n' + (msg.getPlainBody() || '').slice(0, 8000);
-  var r = OUG.assessMessage(text, ctx, { links: links, sender: sender });
-  var order = { danger: 3, caution: 2, platform: 1 };
-  var worst = r.items.slice().sort(function (a, b) { return (order[b.level] || 0) - (order[a.level] || 0); })[0] || null;
-  var overall = worst && order[worst.level] >= 2 ? worst.level : null;
-  if (!overall && (r.messageNotes.length || (r.sender && r.sender.problem))) overall = 'caution';
-  var reason = worst && worst.reasons[0] ? worst.reasons[0].text : r.messageNotes[0] || '';
+  var r;
+  try {
+    r = OUG.assessMessage(text, ctx, { links: links, sender: sender });
+  } catch (e) {
+    // 判斷程式出錯：可能是故意寫壞的內容，標成「請小心」，不能當成沒問題
+    return { overall: 'caution', reason: '這封信的內容格式異常，無法完整檢查（' + e + '）', result: null };
+  }
+  // 燈號由判斷引擎統一計算（verdict.js）；只有平台連結（platform）時不加標籤
+  var overall = r.overall === 'platform' ? null : r.overall;
+  var linkReason = r.worst && (r.worst.level === 'danger' || r.worst.level === 'caution') && r.worst.reasons[0];
+  var reason = linkReason ? linkReason.text : r.messageNotes[0] || '';
   return { overall: overall, reason: reason, result: r };
 }
 

@@ -2,13 +2,12 @@
 // 判斷用的資料在 Worker 啟動時就建好（全域範圍），每則訊息只做比對。
 import { buildContext, assessMessage, assessUrl, analyzeQr, extractUrls, SHORTENERS } from '../../src/lib/checker.js';
 import { parseHost } from '../../src/lib/domain.js';
+import { LEVEL_RANK, overallVerdict } from '../../src/lib/verdict.js';
 import { OFFICIAL_SITES } from '../../src/data/official-sites.js';
 import { BLOCKLIST } from './generated/data.js';
 
 export const ctx = buildContext({ blocklist: BLOCKLIST });
 
-
-const ORDER = { danger: 3, caution: 2, platform: 1 };
 const SHOWN = new Set(['danger', 'caution', 'platform', 'unknown', 'official', 'gov']);
 
 /** 依嚴重程度排序、同一個網址只留一筆 */
@@ -16,16 +15,8 @@ function rank(items) {
   const seen = new Set();
   return [...items]
     .filter((v) => SHOWN.has(v.level))
-    .sort((a, b) => (ORDER[b.level] || 0) - (ORDER[a.level] || 0) || (b.score || 0) - (a.score || 0))
+    .sort((a, b) => (LEVEL_RANK[b.level] || 0) - (LEVEL_RANK[a.level] || 0) || (b.score || 0) - (a.score || 0))
     .filter((v) => { const k = v.host + (v.url || ''); if (seen.has(k)) return false; seen.add(k); return true; });
-}
-
-/** 整則訊息的燈號：任何連結危險就是危險；沒有連結但話術可疑算「可疑」（和擴充功能的網頁信箱相同） */
-export function overallOf(items, notes, sender) {
-  const worst = items[0] || null;
-  let overall = worst && ORDER[worst.level] ? worst.level : null;
-  if (!overall && ((notes && notes.length) || (sender && sender.problem))) overall = 'caution';
-  return overall;
 }
 
 // ───────── 短網址展開 ─────────
@@ -81,7 +72,7 @@ export function buildResult(clean, expanded = new Map(), extraLinks = []) {
       : v));
   const ranked = rank(items);
   return {
-    overall: overallOf(ranked, r.messageNotes, r.sender),
+    overall: overallVerdict(ranked, r.messageNotes, r.sender), // 合併短網址之後要重新計算
     items: ranked,
     notes: r.messageNotes,
     noUrl: r.noUrl && !extraLinks.length,
