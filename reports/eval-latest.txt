@@ -1,10 +1,10 @@
-官網守門員每週評估（2026-11-30）
+官網守門員每週評估（2026-12-07）
 
-TWNIC 停止解析詐騙網址：共 1734｜危險 289（16.7%）｜可疑 518（29.9%）｜至少提醒 46.5%｜其他 927
-    393  Fake e-commerce one-page scam            危險 12.0%  至少提醒 37.4%
-    257  Suspected impersonation of Le Xin Creati 危險 0.0%  至少提醒 52.1%
+TWNIC 停止解析詐騙網址：共 1734｜危險 397（22.9%）｜可疑 472（27.2%）｜至少提醒 50.1%｜其他 865
+    393  Fake e-commerce one-page scam            危險 12.0%  至少提醒 37.7%
+    257  Suspected impersonation of Le Xin Creati 危險 23.0%  至少提醒 58.4%
     175  Suspected impersonation of NewebPay Tech 危險 67.4%  至少提醒 90.3%
-    131  Impersonation of Le Xin (樂信) shopping we 危險 0.0%  至少提醒 45.8%
+    131  Impersonation of Le Xin (樂信) shopping we 危險 26.0%  至少提醒 68.7%
     120  Suspected impersonation of Mei Wu Hen Bi 危險 0.8%  至少提醒 25.0%
      88  Suspected impersonation of Shopee shoppi 危險 52.3%  至少提醒 85.2%
      87  Suspected impersonation of Rakuten Taiwa 危險 19.5%  至少提醒 47.1%
@@ -17,15 +17,8 @@ TWNIC 停止解析詐騙網址：共 1734｜危險 289（16.7%）｜可疑 518�
      19  Suspected impersonation of online advert 危險 10.5%  至少提醒 10.5%
      18  Suspected impersonation of ETMall (東森購物) 危險 5.6%  至少提醒 16.7%
    ── 漏掉的例子 ──
-   unknown  https://tobuyersepc24.com/57vgaqk#/login  ← Links to PChome 24H shopping website homepage
-   unknown  https://onlytoppc24.com/ucy9mf2#/login  ← Links to PChome 24H shopping website homepage
-   unknown  https://topbuypc24.com/uxinwni  ← Suspected impersonation of PChome 24h shopping web
-   unknown  https://comeinpc24.com/pwoi17  ← Suspected impersonation of PChome 25h [sic] shoppi
-   unknown  https://justfunpc24.com/sqanw94#/login  ← Suspected impersonation of PChome 24h shopping web
-   unknown  https://qsoern.com/item/HHY/221053.html?fbclid=IwAR33PnvLk-f1F26YRkQtG  ← Suspected impersonation of Le Xin (樂信) shopping we
    unknown  https://cqddzz.com  ← Suspected impersonation of Le Xin (樂信) shopping we
    unknown  https://letang888.com  ← Suspected impersonation of Rakuten Taiwan website
-   unknown  https://hiseud.com/item/RHY/22105.html?campaign_id=23858575402370628&a  ← Suspected impersonation of Le Xin Creative (樂信創意) 
    unknown  https://momotwafvb.store/p?id=vo5IMOm&fbclid=IwAR0QNTbgnG1bkv8sshFHe7a  ← Suspected impersonation of Le Xin Creative (樂信創意) 
    unknown  https://agftyf.shop/Twcolare2?fbclid=IwAR0bjKivQzOOlLoRXNDe1XGVBnbLuJ2  ← Suspected impersonation of Le Xin Creative (樂信創意) 
    unknown  https://www.momoshopasian.com  ← Impersonation of "mom" [sic, likely momo] shopping
@@ -34,30 +27,37 @@ TWNIC 停止解析詐騙網址：共 1734｜危險 289（16.7%）｜可疑 518�
    unknown  https://twcatea.club/Kuw63C?fbclid=lwAR2hnYpv6nragyCrj1Bpjm-JbxNRpGyRr  ← Impersonation of Books.com.tw (博客來) shopping webpa
    unknown  https://cokst.com/item/PJ1/txy2.html?fbclid=IwAR23aiVIQVbMABccLXoCo6M6  ← Impersonation of Le Xin (樂信) one-page scam shoppin
    unknown  https://tsuioe.com/item/colaresearchclub/22105.html?campaign_id=238567  ← Impersonation of Le Xin (樂信) one-page scam shoppin
-   unknown  https://jeksvt.com/item/JZHG/22105.html?campaign_id=23854615497940072&  ← Impersonation of Le Xin (樂信) one-page scam shoppin
-   unknown  https://sveint.com/item/JZHG/22105.html?campaign_id=23860659324600667&  ← Impersonation of Le Xin Creative (樂信創意) shopping w
-   unknown  https://trcems.com/item/hgmk/22105.html  ← Impersonation of Le Xin (樂信) shopping webpage
-   unknown  https://tw.ashersanc.online/k8a51114m800?fbclid=IwAR3sZ5HXY57BvHNbxCkP  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://lekebaihuo.shop/collections/所有商品  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://qeermn.com/item/PJ1/txy2.html  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://qeyuwa.shop/d.php?product_id=c0ic  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://laobeibi.shop/products/【現貨供應】dr.gracie極致黑g瑪卡-30包-盒-｜許藍方博士親自研發x  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://kureshangcheng.shop/products/【現貨供應】dr.gracie極致黑g瑪卡-30包-盒-｜許藍方博  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://yusq.shop/product/mndytw  ← Impersonation of OB Select (OB嚴選) one-page shoppin
-   unknown  https://tw.kathleens.asia/kbngvtshfk00?fbclid=IwAR3Z3hMZ8L1b2gvi8nkhq8  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://colaresearchclub.vip/item/PJ1/txy2.html?fbclid=IwAR3Xmzl84m1pZ  ← Impersonation of Le Xin (樂信) shopping webpage
    unknown  https://mmntsu.shop/page/about  ← Impersonation of momo shopping website
-   unknown  https://aecisu.com/item/RHY/22105.html?campaign_id=120200516004290677&  ← Impersonation of Le Xin (樂信) shopping webpage
-   unknown  https://sauiet.com/item/hgmk/22105.html  ← Impersonation of Le Xin (樂信) shopping webpage
-   unknown  https://jpedcf.shop/c/DGrCVtacOHWS7MFx7Ft?p=BJ6q89  ← Impersonation of Le Xin (樂信) shopping webpage
-   unknown  https://www.shopkayz.shop/ken1c3l8ns00?fbclid=IwAR1jbD6qWmJ-ZjAIKtCZSF  ← Impersonation of Le Xin (樂信) one-page shopping web
    unknown  https://ni.okjhsa.xyz  ← Impersonation of Kingstone (金石堂) one-page shopping
    unknown  https://dcolaresearch.com  ← Impersonation of Le Xin (樂信) one-page shopping web
    unknown  https://laobeibi.shop/products/【現貨供應】dr.gracie極致黑g瑪卡-30包-盒-｜許藍方博士親自研發x  ← Impersonation of Le Xin (樂信) one-page shopping web
-   unknown  https://elizfsds.club/c/kjjY3reWtzT9EAxf3Ef?p=ffMtc4&fbclid=IwAR3YdOSq  ← Impersonation of Le Xin (樂信) one-page shopping web
    unknown  https://shopline-sg.net/  ← Impersonation of Shang Xian Technology (商線科技) shop
-   unknown  https://jnhr.club/kem0p35okc00  ← Impersonation of Le Xin (樂信) shopping webpage
-165 假投資（博弈）網站：共 31030｜危險 316（1.0%）｜可疑 3655（11.8%）｜至少提醒 12.8%｜其他 27059
+   unknown  https://storedso.shop/jd6682hkkc00?fbclid=IwAR2wVM01hvS1pt52LvrXNOeuz3  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://www.rakutens-online.com  ← Impersonation of Rakuten shopping webpage
+   unknown  https://picgn.vip/index.php?m=Item&a=order&id=2Yt3Ta&fbclid=IwAR1Cwk2W  ← Impersonation of McDonald's NT$99 instant vouchers
+   unknown  https://colaresearchclub.pub/item/PJ1/txy2.html?fbclid=PAAabaNTSAUI_mp  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://adsdf.shop/jsdb50dl2800?fbclid=PAAaaAPCadPIaSk_ruZyaepm29ari8T  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://gsfie.shop/home/detail.php?id=TW8928XLS&zhzid=TWGFZYD88&fbclid  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://colaresearchclub.cc/item/PJ1/txy2.html?fbclid=PAAaaBAWvu1UkVuJ  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://storejklm.shop/j10bdpukkc00?fbclid=PAAabWMitV1k1s_otf_eGG4lRPW  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://www.tf-tw.com/  ← Impersonation of Shin Kong Mitsukoshi official onl
+   unknown  https://colaresearchclub.tech/item/PJ1/txy2.html?fbclid=PAAaZdQQzemZMh  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://colaresearchclub.red  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://dcfrgg.com/item/PJ1/txy2.html?fbclid=IwAR1_bU6RsEPexyuh3v595k2  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://ccxybr.com/item/PJ1/txy3.html?fbclid=IwAR1mW73dEzDvqNNhWDFfuK_  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://dcfrgg.xyz/item/PJ1/txy2.html?  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://fisaen.com/item/colaresearchclub/221051.html?campaign_id=12020  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://tw.lishuanga.online/i14lbdcc0400?fbclid=IwAR1hCUZb_Z3C9WOPB2fT  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://colaresearchclub.xyz/item/PJ1/txy2.html?fbclid=IwAR2j433-TKkgL  ← Impersonation of Le Xin (樂信) shopping webpage
+   unknown  https://hauots.com/item/colaresearchclub/221051.html?campaign_id=12020  ← Impersonation of Le Xin (樂信) shopping webpage
+165 假投資（博弈）網站：共 31030｜危險 316（1.0%）｜可疑 3671（11.8%）｜至少提醒 12.8%｜其他 27043
    ── 判為官方或政府的（應檢查）──
    platform https://shilic.s3.ap-east-1.amazonaws.com/Assistant/index.ht  AL Assistant
    official https://play.google.com/store/apps/details?id=com.lfojw.wvbt  APP
@@ -71,14 +71,12 @@ TWNIC 停止解析詐騙網址：共 1734｜危險 289（16.7%）｜可疑 518�
 Chrome 台灣熱門網站（誤判檢查；排名越後面越可能本身就是詐騙站）：
    前   1000 名（累計 1000）：危險 0（0.0%）｜可疑 5（0.5%）
    前   5000 名（累計 5000）：危險 0（0.0%）｜可疑 38（0.8%）
-   前  10000 名（累計 10000）：危險 4（0.0%）｜可疑 82（0.8%）
-   前  50000 名（累計 50000）：危險 11（0.0%）｜可疑 433（0.9%）
-   前 100000 名（累計 100000）：危險 49（0.0%）｜可疑 843（0.8%）
-   前 500000 名（累計 244697）：危險 195（0.1%）｜可疑 3124（1.3%）
+   前  10000 名（累計 10000）：危險 2（0.0%）｜可疑 84（0.8%）
+   前  50000 名（累計 50000）：危險 9（0.0%）｜可疑 435（0.9%）
+   前 100000 名（累計 100000）：危險 47（0.0%）｜可疑 843（0.8%）
+   前 500000 名（累計 244697）：危險 192（0.1%）｜可疑 3123（1.3%）
    ── 前 5 萬名中被判危險的 ──
-    10000 https://ibongift.com                          網址含「統一超商 7-ELEVEN」相關字樣「ibon」，但不是官方網域
     10000 https://ranfang.top                           和「萬芳醫院」官方網址 wanfang.gov.tw 只差一個字
-    10000 https://ipass.cyberbiz.co                     和「一卡通票證公司」官方網址 i-pass.com.tw 幾乎一樣，只是換了長得像的字元或加了符號
     10000 https://apple1314.vip                         網址包含「Apple」的名稱「apple」，但不是官方網域（官方是 apple.com）
     50000 https://gamania-accounts.firebaseapp.com      網址包含「遊戲橘子」的名稱「gamania」，但不是官方網域（官方是 gamania.com）
     50000 https://hotel.twagoda.com                     網址包含「Agoda」的名稱「agoda」，但不是官方網域（官方是 agoda.com）
@@ -96,7 +94,7 @@ Chrome 台灣熱門網站（誤判檢查；排名越後面越可能本身就是�
    unknown us-item-trade-code.en.yaml: Deal! I'll give you the limited hat for your two commons. The in-game trade window is bugg
 
 ── 網域名稱小模型（只量測，不覆寫模型）──
-訓練：詐騙 23590、正常 51151｜測試：詐騙 4330、正常 12609
+訓練：詐騙 23590、正常 51151｜測試：詐騙 4330、正常 12608
 正常網站誤判 2.0% 的門檻 0.842 → 新詐騙網域抓到 24.2%
 正常網站誤判 1.0% 的門檻 0.882 → 新詐騙網域抓到 17.3%
 正常網站誤判 0.5% 的門檻 0.914 → 新詐騙網域抓到 11.6%
