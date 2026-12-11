@@ -1,7 +1,7 @@
 // 在 Cloudflare 的實際執行環境（workerd，透過 wrangler dev）跑一次 LINE 機器人：
 // 模擬 LINE 平台送來的事件，確認打包後的程式在 Workers 環境能正常回覆（簽章、判斷、一鍵通報、KV、JPEG／PNG QR Code）。
 // 用法：cd line-bot && npm install && npm test
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -36,8 +36,9 @@ const api = `http://127.0.0.1:${mock.address().port}`;
 const port = 8700 + Math.floor(Math.random() * 200);
 const persist = mkdtempSync(path.join(tmpdir(), 'oug-line-'));
 const vars = { LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: 'smoke-token', LINE_API_BASE: api, REPORTS_TOKEN: 'smoke-reports', IMAGE_QR: 'on', BOT_ADD_URL: 'https://lin.ee/smoke' };
-const args = ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', persist, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
-const dev = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', args, { cwd: path.join(here, '..'), env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+// 直接用 Node 執行專案鎖定版本的 wrangler：新版 Node 在 Windows 不能直接啟動 npx.cmd（spawn EINVAL）
+const args = [path.join(here, '../node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', persist, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
+const dev = spawn(process.execPath, args, { cwd: path.join(here, '..'), env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = '';
 dev.stdout.on('data', (c) => { log += c; });
 dev.stderr.on('data', (c) => { log += c; });
@@ -94,7 +95,9 @@ try {
 } catch (e) {
   console.error(e.message);
 } finally {
-  dev.kill('SIGTERM');
+  // Windows 的 kill 只會結束 wrangler 本身，要連同它啟動的 workerd 一起結束（只處理這次測試啟動的程序）
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
+  else dev.kill('SIGTERM');
   mock.close();
   setTimeout(() => { try { rmSync(persist, { recursive: true, force: true }); } catch { /* 忽略 */ } process.exit(code); }, 1500);
   console.log(`${results.filter(Boolean).length}/${results.length} 通過`);

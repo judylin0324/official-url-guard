@@ -818,15 +818,11 @@ async function handle(msg, sender) {
     case 'assessEmail': {
       // 網頁信箱：內文、真正的連結網址、寄件人
       const r = assessMessage(msg.text, st.ctx, { links: msg.links || [], sender: msg.sender || null });
-      const order = { danger: 3, caution: 2, platform: 1 };
-      const worst = [...r.items].sort((a, b) => (order[b.level] || 0) - (order[a.level] || 0))[0] || null;
-      let overall = worst && order[worst.level] ? worst.level : null;
-      if (!overall && (r.messageNotes.length || (r.sender && r.sender.problem))) overall = 'caution';
-      if (overall === 'danger') {
+      if (r.overall === 'danger') {
         await countBlocked('page');
         await rememberMailContext(r.items); // 之後點信裡的連結會被攔截
       }
-      return { ...r, overall, worst };
+      return r;
     }
 
     case 'openIssue': {

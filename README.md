@@ -239,8 +239,9 @@ Email 另外會檢查：
 
 - **Android**：用 Chrome 開啟[檢查網頁](https://judylin0324.github.io/official-url-guard/)，選單 →「加到主畫面」或「安裝應用程式」。之後在簡訊或 LINE 長按訊息 →「分享」→「官網守門員」，直接顯示檢查結果，不用複製貼上。
 - **iPhone**：用 Safari「加入主畫面」後可以像 App 一樣開啟，但 iPhone 不支援分享到網頁 App，仍要貼上。
-- 安裝後沒有網路也能檢查。分享過來的訊息只在手機上判斷，網址列裡的訊息內容會立刻清掉，不留在瀏覽紀錄。
-- 其他程式也可以用網址帶入訊息：`https://judylin0324.github.io/official-url-guard/?text=訊息內容`。
+- 安裝後沒有網路也能檢查。分享過來的訊息由手機上的程式（`web/sw.js`）直接接收，不會放在網址裡，也不會送到伺服器；暫存在手機上，網頁讀取後立刻刪除。
+- **這次更新以前就安裝過的人**：請先連上網路、從主畫面打開檢查網頁一次，更新後再使用分享。2026/11/12 加入分享功能後、這次更新以前的版本，會把分享的訊息放在網址裡送到 GitHub Pages（見[隱私權政策的更正說明](https://judylin0324.github.io/official-url-guard/privacy.html#correction)）。
+- 其他程式可以用 `#text=` 帶入訊息：`https://judylin0324.github.io/official-url-guard/#text=訊息內容`（訊息要先做網址編碼）。`#` 後面的內容不會送到伺服器；**不要用 `?text=`**，第一次開啟時訊息會送到伺服器。
 
 手機網頁只能「先檢查再點開」，無法像擴充功能那樣自動攔截。
 
@@ -309,9 +310,10 @@ Chrome 的增強型防護很好，**建議兩個一起開**，彼此互補。
 
 | 測試 | 結果 |
 |---|---|
-| 單元測試（含 225 個正常／詐騙網址語料、清單淨化、165 雙標題列 CSV、官方清單線上更新的安全檢查、小模型、真實詐騙信、轉址拆解、抄襲官網、偷傳卡號、正規金流、假 3D 驗證、小額誘餌、正確繳費管道、QR Code 解碼與 Reed-Solomon、Logo 指紋、AI 判讀規則、模擬 Apps Script 環境執行 Gmail 收件匣過濾、訊息網站轉接設定、每日清單彙整與來源健檢、程式碼裡各種藏法的網址、打包器與多層包裝、擴充功能套件檢查、LINE 機器人的回覆內容與 LINE 格式限制、一鍵通報、群組行為、圖文選單、電商平台商店、一頁式購物網址格式、六層深層判斷與各層反例） | 124 項全部通過 |
+| 單元測試（含 225 個正常／詐騙網址語料、清單淨化、165 雙標題列 CSV、官方清單線上更新的安全檢查、小模型、真實詐騙信、轉址拆解、抄襲官網、偷傳卡號、正規金流、假 3D 驗證、小額誘餌、正確繳費管道、QR Code 解碼與 Reed-Solomon、Logo 指紋、AI 判讀規則、模擬 Apps Script 環境執行 Gmail 收件匣過濾、訊息網站轉接設定、每日清單彙整與來源健檢、程式碼裡各種藏法的網址、打包器與多層包裝、擴充功能套件檢查、LINE 機器人的回覆內容與 LINE 格式限制、一鍵通報、群組行為、圖文選單、電商平台商店、一頁式購物網址格式、六層深層判斷與各層反例、整體燈號、故意寫壞的連結、驗證碼提醒與索取的分辨、Gmail 單封信出錯不影響其他信） | 138 項全部通過 |
+| 手機檢查網頁隱私測試：在 Chromium 記錄伺服器收到的每個請求，確認分享的訊息不在網址、Referer 或內容裡（新版分享、舊版 `?text=`、`#text=`、離線） | 14 項全部通過 |
 | LINE 機器人在 Cloudflare Workers 執行環境（workerd）測試：模擬 LINE 平台送訊息、一鍵通報寫入 KV、JPEG／PNG QR Code | 8 項全部通過 |
-| Chromium 實機端對端測試（模擬網頁，不連任何真實詐騙網站；另實際下載公開清單、測試回報按鈕、官方清單線上更新、模擬 Gmail／Outlook 開信、點詐騙信連結的攔截、抄襲官網的繳費頁、打字途中偷傳卡號、送出前確認、查註冊日期、通報截圖、三種 QR Code、Logo 比對、模擬的裝置端 AI、模擬 Google 訊息與 WhatsApp 網頁版的詐騙訊息、彙整清單下載與退回原始來源、藏在按鈕、外部 .js 檔、內嵌框架裡的跳轉網址、執行時才解碼與伺服器回傳的網址；深層判斷：資料送到 Google Apps Script、剪貼簿被塞指令、Win+R 假驗證、困住上一頁與 debugger 陷阱、假網址列、整頁圖片化、提款卡密碼、網頁程式轉址與**本機伺服器 302 轉址**的來源鏈、從 Google 訊息點進來，以及結帳頁粉絲專頁網址、電腦教學文章兩個不誤判反例） | 93 項全部通過 |
+| Chromium 實機端對端測試（模擬網頁，不連任何真實詐騙網站；另實際下載公開清單、測試回報按鈕、官方清單線上更新、模擬 Gmail／Outlook 開信、點詐騙信連結的攔截、抄襲官網的繳費頁、打字途中偷傳卡號、送出前確認、查註冊日期、通報截圖、三種 QR Code、Logo 比對、模擬的裝置端 AI、模擬 Google 訊息與 WhatsApp 網頁版的詐騙訊息、彙整清單下載與退回原始來源、藏在按鈕、外部 .js 檔、內嵌框架裡的跳轉網址、執行時才解碼與伺服器回傳的網址；深層判斷：資料送到 Google Apps Script、剪貼簿被塞指令、Win+R 假驗證、困住上一頁與 debugger 陷阱、假網址列、整頁圖片化、提款卡密碼、網頁程式轉址與**本機伺服器 302 轉址**的來源鏈、從 Google 訊息點進來，以及結帳頁粉絲專頁網址、電腦教學文章兩個不誤判反例、執行時才解碼與伺服器回傳的網址、文字相同但連結不同的聊天訊息、故意寫壞的 LINE 連結） | 96 項全部通過 |
 | QR Code 解碼器對照 ZXing 專案的公開測試圖（19 張，不是用自己產生的圖測自己） | 螢幕上的 QR Code 全部解對（15 張，含版本 19、26 的大型碼與日文）；4 張解不出來的都是斜拍照片或印在航照圖上的藝術 QR Code，不是網頁上會出現的形式 |
 
 ## 已知限制
@@ -362,6 +364,7 @@ LINE 機器人是唯一在雲端判斷的入口，另外說明：訊息判斷完
 ```bash
 npm test                      # 判斷引擎單元測試與語料測試（Node.js 22+）
 node test/e2e.mjs             # 在 Chromium 實際載入擴充功能，用模擬詐騙網頁測試
+node test/web-share.mjs       # 手機網頁隱私測試：確認分享的訊息沒有送到伺服器
 node tools/build-web.mjs      # 重新產生手機版網頁
 bash tools/fetch-eval-data.sh eval-data          # 下載評估用的公開資料
 node tools/eval-real.mjs eval-data [--examples]  # 用真實資料評估
@@ -380,6 +383,7 @@ python3 tools/make-icons.py   # 重新產生圖示
 | `src/data/project.js` | 專案網址與回報 Issue 網址 |
 | `src/lib/remote-official.js` | 官方清單線上更新的格式與安全檢查 |
 | `src/lib/checker.js` | 判斷引擎：網址、網頁內容、簡訊 |
+| `src/lib/verdict.js` | 整則訊息的燈號算法，所有入口共用 |
 | `src/lib/domain.js` | 網域拆解、punycode、相似字元比對 |
 | `src/lib/qr.js` | QR Code 解碼器（不用外部程式庫）；`test/qr-encode.mjs` 是測試用的產生器 |
 | `src/lib/image-hash.js`、`src/data/logo-hashes.js` | 圖片指紋與官網 Logo 指紋（`tools/build-logo-hashes.mjs` 每週產生） |
@@ -400,7 +404,8 @@ python3 tools/make-icons.py   # 重新產生圖示
 | `src/page-links.js` | 在網頁環境裡觀察程式執行時解出、取得的網址（只回報網域） |
 | `src/adapters/message-sites.js` | 信箱、簡訊、通訊軟體網頁版的版面對應（一個網站一筆設定；**網站改版時改這裡**） |
 | `feed/`、`tools/build-feed.mjs`、`tools/feed-core.mjs` | 每日彙整的涉詐網域清單與彙整程式 |
-| `web/manifest.webmanifest`、`web/sw.js` | 手機檢查網頁安裝成 App、接收「分享」、離線使用 |
+| `web/manifest.webmanifest`、`web/sw.js` | 手機檢查網頁安裝成 App、接收「分享」、離線使用（改完要跑 `test/web-share.mjs`） |
+| `tools/build-engine.mjs` | 手機網頁與 Gmail 共用的引擎打包清單（**新增引擎檔案時改這裡**） |
 | `docs/ARCHITECTURE.md`、`docs/MAINTENANCE.md` | 架構說明、維護手冊 |
 | `line-bot/` | LINE 機器人（Cloudflare Worker）：`src/messages.js` 是所有回覆文字與卡片，部署與維護見 `line-bot/README.md` |
 | `tools/build-line-bot.mjs`、`tools/line-reports.mjs` | 把涉詐清單打包進 LINE 機器人、每週通報彙整 |

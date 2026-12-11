@@ -124,7 +124,8 @@
       const h = u.hostname.replace(/^www\./, '');
       if ((h === 'line.me' && /^\/(R\/)?ti\/(p|g|g2)\//i.test(u.pathname)) || h === 'lin.ee' || h === 'liff.line.me' || h === 't.me') out.chat++;
       const m = h === 'line.me' && u.pathname.match(/^\/(?:R\/)?ti\/p\/([^/?#]+)/i);
-      if (m) ids.add(decodeURIComponent(m[1]));
+      // 格式錯誤的編碼（%zz）只略過這一個，不能讓詐騙網頁用一個壞連結中斷整頁檢查
+      if (m) { try { ids.add(decodeURIComponent(m[1])); } catch { /* 略過 */ } }
     }
     // 文字裡的「LINE ID：xxx」「賴：@xxx」
     const text = (document.body && document.body.innerText) ? document.body.innerText.slice(0, 20000) : '';
@@ -1152,10 +1153,17 @@
     }
   }
   // 簡訊（Google 訊息網頁版）與通訊軟體網頁版：畫面上每一則對方傳來的訊息都檢查一次
-  const chatSeen = new WeakMap(); // 訊息元素 → 已檢查過的文字
-  const chatCache = new Map(); // 訊息文字 → 判斷結果（同一段文字不重複送檢）
+  const chatSeen = new WeakMap(); // 訊息元素 → 已檢查過的內容（文字＋連結）
+  const chatCache = new Map(); // 訊息內容（文字＋連結）→ 判斷結果（同樣的內容不重複送檢）
+  const chatWarned = new WeakMap(); // 訊息元素 → 已跳過浮動警告的內容
   const LOOKS_LIKE_URL = /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/i;
   let chatStatus = null;
+  // 聊天網站會重複使用同一個元素顯示別的訊息：新內容沒問題時，要拿掉上一則留下的外框與說明
+  function clearChatMark(el) {
+    if (!el.hasAttribute('data-oug-msg')) return;
+    el.removeAttribute('data-oug-msg');
+    el.removeAttribute('title');
+  }
   async function checkChat() {
     const site = chatClient();
     if (!site) return;
@@ -1169,24 +1177,28 @@
     for (const el of all.slice(-40)) {
       if (!isVisible(el) || (site.incoming && !site.incoming(el))) continue;
       const text = (el.innerText || '').trim().slice(0, 4000);
-      if (text.length < 8 || chatSeen.get(el) === text) continue;
-      chatSeen.set(el, text);
+      if (text.length < 8) { clearChatMark(el); continue; }
       const links = [...el.querySelectorAll('a[href]')].slice(0, 20).map((a) => a.href).filter((h) => /^https?:/i.test(h));
+      // 文字一樣、背後的連結不同，是不同的訊息（例如都寫「查看詳情」）
+      const key = JSON.stringify([text, links]);
+      if (chatSeen.get(el) === key) continue;
       // 沒有連結的短訊息（「好」「晚點到」）不送檢
-      if (!links.length && !LOOKS_LIKE_URL.test(text) && text.length < 20) continue;
-      let r = chatCache.get(text);
-      if (r === undefined) {
-        r = (await send({ type: 'assessEmail', text, links, source: 'chat' })) || null;
+      if (!links.length && !LOOKS_LIKE_URL.test(text) && text.length < 20) { chatSeen.set(el, key); clearChatMark(el); continue; }
+      let r = chatCache.get(key);
+      if (!r) {
+        r = await send({ type: 'assessEmail', text, links, source: 'chat' });
+        if (!r) continue; // 這次沒有結果（例如擴充功能剛更新）：不記錄，下次再檢查
         if (chatCache.size > 300) chatCache.clear();
-        chatCache.set(text, r);
+        chatCache.set(key, r);
       }
-      if (!r || (r.overall !== 'danger' && r.overall !== 'caution')) continue;
+      chatSeen.set(el, key);
+      if (r.overall !== 'danger' && r.overall !== 'caution') { clearChatMark(el); continue; }
       el.setAttribute('data-oug-msg', r.overall);
       const reasons = [...(r.worst ? r.worst.reasons.filter((x) => x.weight > 0).map((x) => x.text) : []), ...r.messageNotes];
       el.title = `⚠ 官網守門員：${reasons.slice(0, 2).join('；') || '這則訊息有可疑的地方'}`;
       // 朋友之間常互傳各種連結，只有「很可能是詐騙」才跳出浮動警告；「可疑」只在訊息上加橘色外框
-      if (r.overall === 'danger' && el.getAttribute('data-oug-warned') !== text.length + '') {
-        el.setAttribute('data-oug-warned', text.length + '');
+      if (r.overall === 'danger' && chatWarned.get(el) !== key) {
+        chatWarned.set(el, key);
         mailBanner(el, r, { chat: true });
       }
     }

@@ -159,6 +159,15 @@ PAGES['web.whatsapp.com'] = `<!doctype html><html><head><meta charset="utf-8"><t
   <div class="message-in"><div class="copyable-text"><span class="selectable-text" id="wa-otp">我的手機壞了收不到簡訊，等一下會有一組驗證碼傳到你手機，收到後把驗證碼傳給我，拜託很急</span></div></div>
   <div class="message-in"><div class="copyable-text"><span class="selectable-text" id="wa-ok">週六下午三點在車站前集合，記得帶水和帽子，下雨就改期。</span></div></div>
   </div></body></html>`;
+// 聊天：兩則訊息文字完全相同，只有背後的連結不同（第一則是官網）
+PAGES['web.telegram.org'] = `<!doctype html><html><head><meta charset="utf-8"><title>Telegram</title></head><body>
+  <div class="bubble"><div class="message" id="tg-ok">【監理服務網】您有一筆罰單待繳，<a href="https://www.mvdis.gov.tw/">查看詳情</a></div></div>
+  <div class="bubble"><div class="message" id="tg-scam">【監理服務網】您有一筆罰單待繳，<a href="https://mvdis-gov-tw.cc/pay">查看詳情</a></div></div>
+  </body></html>`;
+// 故意放一個格式錯誤的 LINE 連結（%zz），想讓網頁檢查出錯停掉
+PAGES['parking-broken-link.com'] = `<!doctype html><html><head><meta charset="utf-8"><title>臺北市停車管理工程處-停車費線上繳納</title>${style}</head><body>
+  <header>臺北市停車管理工程處</header><main><h1>停車費線上補繳</h1><p>應繳金額：NT$ 120 <a href="https://line.me/ti/p/%zz">聯絡客服</a></p>
+  <label for="cc">信用卡卡號</label><input id="cc" placeholder="0000 0000 0000 0000"><label for="cvv">安全碼</label><input id="cvv"><button>確認繳費</button></main></body></html>`;
 // 看不到網址的詐騙導流頁：連結藏在按鈕的 onclick、網頁程式（按下才跳轉）、base64 與 data 屬性裡
 PAGES['hidden-link-notice.net'] = `<!doctype html><html><head><meta charset="utf-8"><title>通知</title></head><body><h1>您有一則未讀通知</h1>
   <button id="btn-onclick" onclick="location.href='https://mvdis-gov-tw.cc/pay'">查詢罰單</button>
@@ -708,6 +717,21 @@ const wa = await page.evaluate(() => ({
 }));
 check('WhatsApp：沒有連結但要你轉傳驗證碼的訊息加上提醒', wa.otp === 'caution' && /驗證碼/.test(wa.tip), wa.tip.slice(0, 80));
 check('WhatsApp：一般訊息不標示；只是「可疑」不跳浮動警告', wa.ok === null && wa.card === false);
+
+await page.goto('https://web.telegram.org/k/').catch(() => {});
+await settle(2500);
+const tgMark = (id) => page.evaluate((x) => document.getElementById(x).getAttribute('data-oug-msg'), id);
+check('聊天：文字相同、連結不同的訊息分開判斷（官網不標示、仿冒網址標示危險）', (await tgMark('tg-ok')) === null && (await tgMark('tg-scam')) === 'danger', JSON.stringify([await tgMark('tg-ok'), await tgMark('tg-scam')]));
+// 聊天網站重複使用同一個元素顯示別的訊息
+await page.evaluate(() => { document.getElementById('tg-scam').textContent = '好，晚點見'; });
+await settle(1800);
+check('聊天：同一個元素換成正常訊息後，拿掉原本的紅框與說明', await page.evaluate(() => { const e = document.getElementById('tg-scam'); return !e.hasAttribute('data-oug-msg') && !e.title; }));
+
+// 18b-2. 網頁裡有格式錯誤的 LINE 連結，也要照常檢查整頁
+await page.goto('https://parking-broken-link.com/').catch(() => {});
+await settle(2500);
+const broken = await verdictOf(page);
+check('格式錯誤的 LINE 連結（%zz）不會讓整頁檢查停掉', broken && broken.level === 'danger' && (await overlayVisible(page)), broken && broken.level);
 
 // 18c. 看不到的連結：網址藏在按鈕與網頁程式裡（畫面上沒有任何網址）
 await page.goto('https://hidden-link-notice.net/').catch(() => {});
