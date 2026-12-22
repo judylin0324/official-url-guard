@@ -68,6 +68,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const keys = Object.keys(changes);
   if (keys.some((k) => ['settings', 'userTrusted', 'userBlocked', 'blocklist165', 'blocklistManual', 'lineIds165', 'rdapCache', 'officialRemote', 'handoutsRemote'].includes(k))) statePromise = null;
   if (keys.some((k) => ['settings', 'userBlocked', 'userTrusted', 'blocklist165', 'blocklistManual'].includes(k))) scheduleSync();
+  // 在設定頁改了名單：受影響的網站，舊的判斷結果要丟掉
+  for (const k of ['userTrusted', 'userBlocked']) {
+    if (!changes[k]) continue;
+    const a = changes[k].oldValue || [], b = changes[k].newValue || [];
+    for (const d of [...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))].slice(0, 50)) forgetVerdicts(d).catch(() => {});
+  }
 });
 
 // ───────── 已知詐騙網域：用 declarativeNetRequest 在「送出請求前」就導到警告頁 ─────────
@@ -161,6 +167,11 @@ async function allowHost(host) {
 }
 
 // ───────── 判斷 ─────────
+/** 免費架站平台上的網站（○○.wixsite.com）：可以單獨擋住，但不能設成「不要檢查」 */
+function onPlatform(url) {
+  try { return Boolean(parseHost(new URL(url).hostname).platform); } catch { return false; }
+}
+
 async function assess(url) {
   const st = await getState();
   let age;
@@ -170,7 +181,8 @@ async function assess(url) {
     if (cached && cached.created) age = ageDays(cached.created);
   } catch { /* 無效網址 */ }
   const v = assessUrl(url, st.ctx, { domainAgeDays: age });
-  v.shared = Boolean(sharedKey(url)); // 很多人共用的網站：不能整個加入信任
+  v.shared = Boolean(sharedKey(url)); // 很多人共用的網站：不能整個不檢查，也不能整個擋住
+  v.noTrust = v.shared || onPlatform(url);
   // 來自詐騙信的連結：單看網址可能看不出問題（yarlgs.com），但信件內容已經判定是詐騙
   if (!['official', 'gov', 'trusted', 'skip', 'invalid', 'danger'].includes(v.level)) {
     const hit = await mailContextHit(v.host, url);
@@ -264,8 +276,16 @@ const BADGE = {
   unknown: { text: '', color: '#6e7781', label: '我們不認識這個網站（不代表有問題，也不代表安全）' },
 };
 
+/** 使用者說過「我認得這家店」的不再亮燈；一般小店的說法要和網頁上的提醒一致，不能一邊說可疑、一邊說不代表詐騙 */
+function badgeFor(v) {
+  if (v && v.known) return { text: '', color: '#6e7781', label: '這是你認得的店，付款時不再提醒' };
+  if (v && v.plainShop) return { ...BADGE.caution, label: '我們不認識這家店，不代表是詐騙' };
+  if (v && v.userBlocked) return { ...BADGE.danger, label: '你設定過要擋住這個網站' };
+  return BADGE[v && v.level] || { text: '', color: '#6e7781', label: '' };
+}
+
 async function setBadge(tabId, verdict) {
-  const b = BADGE[verdict && verdict.level] || { text: '', color: '#6e7781', label: '' };
+  const b = badgeFor(verdict);
   try {
     await chrome.action.setBadgeText({ tabId, text: b.text });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: b.color });
@@ -276,6 +296,17 @@ async function setBadge(tabId, verdict) {
 
 async function saveVerdict(tabId, verdict) {
   await chrome.storage.session.set({ ['verdict:' + tabId]: verdict });
+}
+
+/** 改了「不要檢查／擋住／認得」之後，把各分頁記著的舊結果丟掉，不然工具列視窗會一直顯示改之前的說法 */
+async function forgetVerdicts(domain) {
+  const all = await chrome.storage.session.get(null);
+  const under = (url) => { try { const h = new URL(url).hostname.toLowerCase(); return h === domain || h.endsWith('.' + domain); } catch { return false; } };
+  const keys = Object.keys(all).filter((k) => /^(verdict|hidden):/.test(k) && all[k] && under(all[k].url));
+  if (keys.length) await chrome.storage.session.remove(keys);
+  const { dismissed = {}, submitOk = {} } = all;
+  for (const map of [dismissed, submitOk]) for (const h of Object.keys(map)) if (h === domain || h.endsWith('.' + domain)) delete map[h];
+  await chrome.storage.session.set({ dismissed, submitOk });
 }
 
 async function getVerdict(tabId) {
@@ -344,7 +375,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (!verdict) return;
   // 同一頁面若內容腳本已判定更嚴重，就不要蓋掉
   const prev = await getVerdict(tabId);
-  if (prev && prev.url === verdict.url && RANK[prev.level] > RANK[verdict.level]) return;
+  if (prev && prev.url === verdict.url && verdict.level !== 'trusted' && RANK[prev.level] > RANK[verdict.level]) return;
   await saveVerdict(tabId, verdict);
   await setBadge(tabId, verdict);
   if (['unknown', 'caution'].includes(verdict.level) && (await lookupDomainAge(url))) {
@@ -876,6 +907,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/welcome.html?new=1') });
     const st = await getState();
     if (st.settings.autoUpdateLists) update165().catch(() => {});
+  } else if (details.reason === 'update' && !chrome.runtime.getManifest().update_url && details.previousVersion !== chrome.runtime.getManifest().version) {
+    // 自己換檔案更新的：告訴使用者成功了（從商店安裝的會自動更新，不打擾）
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/welcome.html?updated=1') });
   }
 });
 
@@ -938,6 +972,17 @@ async function handle(msg, sender) {
         await countBlocked('page');
         await rememberMailContext(r.items); // 之後點信裡的連結會被攔截
       }
+      if (msg.key) {
+        const { dismissedMsgs = [] } = await chrome.storage.session.get('dismissedMsgs');
+        r.dismissed = dismissedMsgs.includes(String(msg.key));
+      }
+      // 寄件人是「我認得的店」、連結也都是它的：語氣改成請你確認訂單（寄件人可以造假，所以還是要提醒）
+      if (r.overall === 'caution' && msg.sender && !(r.worst && r.worst.impersonating)) {
+        const { knownShops = [] } = await chrome.storage.local.get('knownShops');
+        const shops = new Set(knownShops.map((x) => parseHost(x).registrable));
+        const from = parseHost(String(msg.sender.address || '').split('@').pop()).registrable;
+        r.fromKnownShop = shops.has(from) && r.items.every((v) => ['official', 'gov'].includes(v.level) || shops.has(v.registrable));
+      }
       return r;
     }
 
@@ -983,7 +1028,7 @@ async function handle(msg, sender) {
       // 警告頁：網頁內容的判斷比單看網址更完整，有的話就用它說明原因
       const v = await assess(msg.url);
       const saved = tabId != null ? await getVerdict(tabId) : null;
-      return saved && saved.url === v.url && RANK[saved.level] > RANK[v.level] ? { ...saved, shared: v.shared } : v;
+      return saved && saved.url === v.url && RANK[saved.level] > RANK[v.level] ? { ...saved, shared: v.shared, noTrust: v.noTrust } : v;
     }
 
     case 'handouts':
@@ -1004,6 +1049,13 @@ async function handle(msg, sender) {
       }
       const verdict = assessPage(msg.signals, st.ctx, base);
       verdict.plainShop = isPlainShop(verdict);
+      verdict.shared = base.shared;
+      verdict.noTrust = base.noTrust;
+      const { dismissed = {}, submitOk = {} } = await chrome.storage.session.get(['dismissed', 'submitOk']);
+      // 使用者說過「我認得這家店」：不再提醒；一旦出現別的可疑線索，照樣警告
+      const { knownShops = [] } = await chrome.storage.local.get('knownShops');
+      const mild = verdict.plainShop || verdict.level === 'unknown';
+      verdict.known = mild && knownShops.includes(verdict.host);
       if (tabId != null) {
         const prev = await getVerdict(tabId);
         if (!prev || prev.url !== verdict.url || RANK[verdict.level] >= RANK[prev.level]) {
@@ -1011,14 +1063,12 @@ async function handle(msg, sender) {
           await setBadge(tabId, verdict);
         }
       }
-      const { dismissed = {}, submitOk = {} } = await chrome.storage.session.get(['dismissed', 'submitOk']);
-      // 使用者說過「我認得這家店」：不再提醒；一旦出現別的可疑線索，照樣警告
-      const { knownShops = [] } = await chrome.storage.local.get('knownShops');
-      const known = (verdict.plainShop || verdict.level === 'unknown') && knownShops.includes(verdict.host);
+      // 'plain'＝在「我們不認識這家店」這種溫和提醒時關掉或確認的；之後查到別的可疑線索，那一次就不算數
+      const still = (x) => x === 'all' || (x === 'plain' && mild);
       // 要錢或要密碼、卻找不到自稱機構：可以請裝置端 AI 再讀一次
       const aiEligible = Boolean(st.settings.aiAssist !== false && !msg.signals.ai && verdict.page && (verdict.page.asks.length || verdict.page.creds.length)
         && !verdict.page.claim && !verdict.impersonating && verdict.level !== 'danger' && (await aiAvailability()) === 'available');
-      return { verdict, settings: st.settings, allowed: await isAllowed(verdict.host), dismissed: known || Boolean(dismissed[verdict.host]), submitOk: known || Boolean(submitOk[verdict.host]), aiEligible };
+      return { verdict, settings: st.settings, allowed: await isAllowed(verdict.host), dismissed: verdict.known || still(dismissed[verdict.host]), submitOk: verdict.known || still(submitOk[verdict.host]), aiEligible };
     }
 
     case 'scanLinks': {
@@ -1086,7 +1136,7 @@ async function handle(msg, sender) {
 
     case 'dismissBanner': {
       const { dismissed = {} } = await chrome.storage.session.get('dismissed');
-      dismissed[msg.host] = Date.now();
+      dismissed[msg.host] = msg.plain ? 'plain' : 'all';
       await chrome.storage.session.set({ dismissed });
       return { ok: true };
     }
@@ -1095,14 +1145,37 @@ async function handle(msg, sender) {
       const { knownShops = [] } = await chrome.storage.local.get('knownShops');
       const host = String(msg.host || '').toLowerCase();
       if (!host || (sender.tab && new URL(sender.tab.url).hostname !== host)) return { ok: false };
+      await forgetVerdicts(host);
       await chrome.storage.local.set({ knownShops: [...new Set([...knownShops, host])].slice(-500) });
+      if (tabId != null) {
+        const v = await assess(sender.tab.url);
+        if (['unknown', 'caution'].includes(v.level)) await setBadge(tabId, { ...v, known: true });
+      }
+      return { ok: true };
+    }
+
+    case 'forgetShop': {
+      // 改回要提醒：連這次瀏覽記得的「已關閉」「已確認」一起清掉，下次付款才真的會再提醒
+      const { knownShops = [] } = await chrome.storage.local.get('knownShops');
+      const host = String(msg.host || '').toLowerCase();
+      await chrome.storage.local.set({ knownShops: knownShops.filter((x) => x !== host) });
+      await forgetVerdicts(host);
+      return { ok: true };
+    }
+
+    case 'dismissMessage': {
+      // 使用者關掉的信件、聊天訊息警告：只記內容的代碼，瀏覽器關閉就清掉
+      const { dismissedMsgs = [] } = await chrome.storage.session.get('dismissedMsgs');
+      await chrome.storage.session.set({ dismissedMsgs: [...new Set([...dismissedMsgs, String(msg.key || '').slice(0, 40)])].slice(-300) });
       return { ok: true };
     }
 
     case 'trustDomain':
     case 'blockDomain': {
-      // Google 表單、短網址、架站平台上的頁面：信任整個網域等於放行上面所有的詐騙表單
-      if (msg.type === 'trustDomain' && msg.url && (sharedKey(msg.url) || parseHost(new URL(msg.url).hostname).platform)) return { ok: false, shared: true };
+      // Google 表單、短網址、架站平台上的頁面：信任整個網域等於放行上面所有的詐騙表單；
+      // 擋住整個網域則會連 Google 搜尋、Gmail 都打不開
+      if (msg.url && (sharedKey(msg.url) || (msg.type === 'trustDomain' && onPlatform(msg.url)))) return { ok: false, shared: true };
+      if (msg.type === 'blockDomain' && ['official', 'gov'].includes((await assess(`https://${normalizeDomain(msg.domain) || 'x'}/`)).level)) return { ok: false, shared: true };
       const key = msg.type === 'trustDomain' ? 'userTrusted' : 'userBlocked';
       const other = key === 'userTrusted' ? 'userBlocked' : 'userTrusted';
       const d = normalizeDomain(msg.domain);
@@ -1113,6 +1186,7 @@ async function handle(msg, sender) {
       const otherList = (data[other] || []).filter((x) => x !== d);
       await chrome.storage.local.set({ [key]: [...list].sort(), [other]: otherList });
       await syncBlockRules(); // 先更新攔截規則，呼叫端接著跳轉才不會又被擋
+      await forgetVerdicts(d);
       return { ok: true, domain: d };
     }
 
@@ -1126,6 +1200,7 @@ async function handle(msg, sender) {
       const kept = (data[key] || []).filter((d) => host !== d && !host.endsWith('.' + d));
       await chrome.storage.local.set({ [key]: kept });
       await syncBlockRules();
+      for (const d of (data[key] || []).filter((x) => !kept.includes(x))) await forgetVerdicts(d);
       return { ok: true };
     }
 
@@ -1162,7 +1237,7 @@ async function handle(msg, sender) {
     case 'submitConfirmed': {
       // 使用者在「送出前確認」選了送出：這次瀏覽（瀏覽器關閉前）同一網站不再詢問
       const { submitOk = {} } = await chrome.storage.session.get('submitOk');
-      if (msg.host) submitOk[String(msg.host).toLowerCase()] = Date.now();
+      if (msg.host) submitOk[String(msg.host).toLowerCase()] = msg.plain ? 'plain' : 'all';
       await chrome.storage.session.set({ submitOk });
       return { ok: true };
     }

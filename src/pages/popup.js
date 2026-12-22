@@ -24,13 +24,20 @@ function actionButtons(v, tab) {
     }));
     return;
   }
+  if (v.known) {
+    box.append(h('button', {
+      class: 'btn', text: '改回要提醒',
+      onclick: async () => { await send({ type: 'forgetShop', host: v.host }); if (tab) chrome.tabs.reload(tab.id); window.close(); },
+    }));
+    return;
+  }
   if (v.level === 'danger') {
     // 放在結論正下方：這個視窗不高，放在最後面要捲動才看得到
     const leave = h('button', { class: 'btn primary leave', text: '離開這個網站', onclick: async () => { await send({ type: 'leave', tabId: tab && tab.id }); window.close(); } });
     const todo = $('current').querySelector('.todo');
     if (todo) todo.after(leave); else box.append(leave);
     if (v.userBlocked) {
-      box.append(h('button', { class: 'btn', text: '不要再擋這個網站', onclick: async () => { await send({ type: 'unblockDomain', host: v.host }); window.close(); } }));
+      box.append(h('button', { class: 'btn', text: '不要再擋這個網站', onclick: async () => { await send({ type: 'unblockDomain', host: v.host }); if (tab) chrome.tabs.update(tab.id, { url: v.url }); window.close(); } }));
       return;
     }
     box.append(reportButton(v, tab), h('p', { class: 'small-note', text: REPORT_NOTE }));
@@ -50,11 +57,17 @@ function reportButton(v, tab, cls = 'btn red') {
   });
 }
 
+/** 很多人共用的網站（Google 表單…）不能整個不檢查或整個擋住 */
+function cannotSet() {
+  const text = '這個網站上有很多不同的人做的網頁，不能整個一起設定。覺得這一頁有問題，請按「通報這個網站」。';
+  $('moreBox').replaceChildren(h('div', { class: 'notice', role: 'alert' }, [h('p', { text })]));
+}
+
 /** 比較少用、會改變設定的功能：收在「更多」裡，按了會先說明後果 */
 function moreMenu(v, tab) {
   const box = $('moreBox');
   box.replaceChildren();
-  if (!v || !v.host || ['skip', 'invalid', 'trusted'].includes(v.level) || v.userBlocked) return;
+  if (!v || !v.host || ['skip', 'invalid', 'trusted'].includes(v.level) || v.userBlocked || v.known) return;
   const domain = v.registrable || v.host;
   const items = [];
   const item = (node, note) => { const d = h('div', { class: 'item' }, [node, note ? h('p', { text: note }) : null]); items.push(d); return d; };
@@ -63,13 +76,12 @@ function moreMenu(v, tab) {
       class: 'linkbtn', text: label,
       onclick: () => {
         if (d.querySelector('.confirm')) return;
-        d.append(h('div', { class: 'confirm' }, [
+        const no = h('button', { class: 'btn small', text: '取消', onclick: (e) => { e.target.closest('.confirm').remove(); d.querySelector('.linkbtn').focus(); } });
+        d.append(h('div', { class: 'confirm', role: 'alert' }, [
           h('p', { text: question }),
-          h('div', { class: 'btns' }, [
-            h('button', { class: 'btn small', text: yes, onclick: act }),
-            h('button', { class: 'btn small', text: '取消', onclick: (e) => e.target.closest('.confirm').remove() }),
-          ]),
+          h('div', { class: 'btns' }, [h('button', { class: 'btn small', text: yes, onclick: act }), no]),
         ]));
+        no.focus();
       },
     }), note);
   };
@@ -78,23 +90,38 @@ function moreMenu(v, tab) {
     const btn = h('button', {
       class: 'linkbtn', id: 'ageBtn', text: '這個網站開多久了？',
       onclick: async () => {
-        btn.disabled = true;
+        if (btn.getAttribute('aria-disabled')) return;
+        btn.setAttribute('aria-disabled', 'true');
         btn.textContent = '查詢中…';
         const r = await send({ type: 'domainAge', url: v.url });
-        btn.replaceWith(h('div', { class: 'age-line' + (r && r.days != null && r.days <= 90 ? ' new' : ''), text: `${v.registrable}：${ageLabel(r)}` }));
+        const line = h('div', { class: 'age-line' + (r && r.days != null && r.days <= 90 ? ' new' : ''), tabindex: '-1', text: `${v.registrable}：${ageLabel(r)}` });
+        btn.replaceWith(line);
+        line.focus();
       },
     });
     item(btn, '詐騙網站常常才開幾天。只會把網址的名稱送去查，不會送出你的資料。');
   }
   if (['unknown', 'caution', 'platform'].includes(v.level)) item(reportButton(v, tab, 'linkbtn'), `確定它是詐騙才按。${REPORT_NOTE}`);
-  if (['unknown', 'caution'].includes(v.level) && !v.shared) {
+  if (['unknown', 'caution'].includes(v.level) && !v.noTrust) {
     withConfirm('以後不再檢查這個網站', '你很確定它沒問題，不想再看到提醒時才用。',
       `之後在 ${domain} 上面，就算出現假的付款頁，也不會警告你。確定嗎？`, '確定，不再檢查',
-      async () => { await send({ type: 'trustDomain', domain, url: v.url }); refresh(); });
+      async () => {
+        const r = await send({ type: 'trustDomain', domain, url: v.url });
+        if (!r || !r.ok) { cannotSet(); return; }
+        if (tab) chrome.tabs.reload(tab.id); // 網頁上的提醒要跟著消失
+        await refresh();
+        $('actions').querySelector('button').focus();
+        say(`好，以後不檢查 ${domain}`);
+      });
   }
-  if (['unknown', 'caution', 'platform'].includes(v.level)) {
+  if (['unknown', 'caution', 'platform'].includes(v.level) && !v.shared) {
     withConfirm('以後都擋住這個網站', null, `之後打開 ${domain} 都會先被擋下來。要改回來，再按這個盾牌圖示就可以。`, '確定，擋住它',
-      async () => { await send({ type: 'blockDomain', domain }); if (tab) chrome.tabs.reload(tab.id); window.close(); });
+      async () => {
+        const r = await send({ type: 'blockDomain', domain, url: v.url });
+        if (!r || !r.ok) { cannotSet(); return; }
+        if (tab) chrome.tabs.reload(tab.id);
+        window.close();
+      });
   }
   const wrong = ['danger', 'caution', 'platform'].includes(v.level);
   if (!['skip', 'official', 'gov'].includes(v.level)) {
@@ -188,7 +215,10 @@ $('manualInput').addEventListener('paste', (e) => {
 // 發放現況：打開時才讀取
 async function renderPayouts() {
   const r = await send({ type: 'handouts', query: $('payoutQuery').value });
-  if (r) $('payoutList').replaceChildren(handoutList(r));
+  if (!r) return;
+  $('payoutList').replaceChildren(handoutList(r));
+  clearTimeout(renderPayouts.t);
+  renderPayouts.t = setTimeout(() => say(r.note || (r.rows.length ? `找到 ${r.rows.length} 筆` : '沒有找到')), 700); // 停下來不打字了才念
 }
 $('payouts').addEventListener('toggle', () => { if ($('payouts').open) renderPayouts(); });
 $('payoutQuery').addEventListener('input', renderPayouts);
@@ -222,16 +252,22 @@ async function renderStatus() {
     });
     box.replaceChildren(h('p', { text: '165 詐騙網站名單還沒下載好（剛安裝時要等一兩分鐘）。' }), h('div', {}, [btn]));
   }
-  // 有新版本：這個工具還沒上架商店，不會自己更新
+  // 有新版本：這個工具還沒上架商店，不會自己更新。資料夾裡的檔案已經換成新的，才出現「完成更新」
   const up = $('update');
-  up.hidden = !s.update;
-  if (s.update) {
+  const running = chrome.runtime.getManifest().version;
+  const onDisk = await fetch(chrome.runtime.getURL('manifest.json')).then((r) => r.json()).then((m) => m.version, () => running);
+  if (onDisk !== running) {
+    up.replaceChildren(
+      h('p', {}, [h('b', { text: '新版本的檔案放好了，' }), '再按一下就完成。']),
+      h('div', {}, [h('button', { class: 'btn primary', id: 'finishUpdate', text: '完成更新', onclick: () => chrome.runtime.reload() })]),
+    );
+  } else if (s.update) {
     up.replaceChildren(
       h('p', {}, [h('b', { text: `有新版本 ${s.update.version}` }), `（你用的是 ${s.version}）`]),
-      h('div', {}, [h('button', { class: 'btn small', text: '看怎麼更新', onclick: () => { chrome.tabs.create({ url: s.update.page }); window.close(); } }), ' ',
-        h('button', { class: 'btn small', text: '檔案換好了，完成更新', onclick: () => chrome.runtime.reload() })]),
+      h('div', {}, [h('button', { class: 'btn small', text: '看怎麼更新', onclick: () => { chrome.tabs.create({ url: s.update.page }); window.close(); } })]),
     );
   }
+  up.hidden = onDisk === running && !s.update;
 }
 renderStatus();
 refresh();

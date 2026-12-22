@@ -2,7 +2,22 @@
 import { messageNodes, rescueNode, send } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
-if (new URLSearchParams(location.search).has('new')) $('title').textContent = '安裝完成了！';
+const params = new URLSearchParams(location.search);
+const { version } = chrome.runtime.getManifest();
+if (params.has('new')) $('title').textContent = '安裝完成了！';
+if (params.has('updated')) $('title').textContent = `✓ 更新好了，現在是 ${version} 版`;
+
+// 盾牌圖示釘好了沒：釘好就直接打勾，不用再叫人去按一次
+$('pinImg').src = /\bEdg\//.test(navigator.userAgent) ? 'img/pin-edge.png' : 'img/pin.png';
+async function renderPin() {
+  let pinned = false;
+  try { pinned = (await chrome.action.getUserSettings()).isOnToolbar; } catch { /* 舊版瀏覽器查不到，就照樣教 */ }
+  $('pinBox').hidden = pinned;
+  $('pinOk').hidden = !pinned;
+}
+renderPin();
+if (chrome.action.onUserSettingsChanged) chrome.action.onUserSettingsChanged.addListener(renderPin);
+window.addEventListener('focus', renderPin);
 $('rescue').replaceChildren(rescueNode());
 
 $('tryBtn').addEventListener('click', async () => {

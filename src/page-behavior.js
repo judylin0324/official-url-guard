@@ -121,10 +121,17 @@
 
   // ── 4. 不讓人檢查、不讓人離開 ──
   const addEL = EventTarget.prototype.addEventListener;
-  EventTarget.prototype.addEventListener = function addEventListener(type) {
+  // 很多正常網站只是統計「什麼時候離開」，沒有真的攔人：程式裡有攔下來的動作才算
+  const blocks = (fn) => {
     try {
-      if (type === 'beforeunload' && !state.unloadTrap && (this === window || this === document)) { state.unloadTrap = true; changed(); }
-      if (type === 'contextmenu' && !state.blockContext && (this === window || this === document || this === document.body || this === document.documentElement)) { state.blockContext = true; changed(); }
+      const f = typeof fn === 'function' ? fn : fn && fn.handleEvent;
+      return typeof f === 'function' && /preventDefault|returnValue|return\s*(?:false\b|!1|["'`])/.test(Function.prototype.toString.call(f).slice(0, 20000));
+    } catch { return false; }
+  };
+  EventTarget.prototype.addEventListener = function addEventListener(type, fn) {
+    try {
+      if (type === 'beforeunload' && !state.unloadTrap && (this === window || this === document) && blocks(fn)) { state.unloadTrap = true; changed(); }
+      if (type === 'contextmenu' && !state.blockContext && (this === window || this === document || this === document.body || this === document.documentElement) && blocks(fn)) { state.blockContext = true; changed(); }
     } catch { /* 忽略 */ }
     return addEL.apply(this, arguments);
   };

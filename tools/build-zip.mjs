@@ -1,9 +1,10 @@
 // 把擴充功能打包成 zip（只用 Node，不用另外安裝工具）。網站下載和 GitHub 發行版用同一個程式。
 //
-// 檔案直接放在壓縮檔的最外層，不要再包一層資料夾：Windows 的「解壓縮全部」本來就會建一個資料夾，
-// 再包一層就會變成 official-url-guard\official-url-guard\，很多人會選到外面那層，出現「資訊清單檔案遺失」。
+// 給一般人下載的：全部包在一個 official-url-guard 資料夾裡。解壓縮後跳出的視窗裡就只有這個資料夾，
+// 整個剪下、貼到「文件」就好；更新時貼到同一個地方選「取代」。檔案散在最外層的話，新手不知道該搬哪些。
+// 給商店上傳的（--store）：manifest.json 要在最外層，商店才收。
 // 檔名只能用英文：中文檔名在 Windows 內建解壓縮可能變成亂碼。
-// 用法：node tools/build-zip.mjs <輸出檔案.zip>
+// 用法：node tools/build-zip.mjs <輸出檔案.zip> [--store]
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import path from 'node:path';
@@ -22,14 +23,14 @@ function filesOf(rel) {
 }
 
 /** @returns {{ files: string[], data: Buffer }} */
-export function buildZip() {
+export function buildZip({ folder = 'official-url-guard/' } = {}) {
   const files = ['manifest.json', ...filesOf('icons'), ...filesOf('src')];
   const parts = [];
   const central = [];
   let offset = 0;
   for (const f of files) {
     if (/[^\x21-\x7e]/.test(f)) throw new Error(`檔名只能用英文：${f}`);
-    const name = Buffer.from(f, 'ascii');
+    const name = Buffer.from(folder + f, 'ascii');
     const raw = readFileSync(path.join(root, f));
     const body = deflateRawSync(raw, { level: 9 });
     const head = Buffer.alloc(26); // 本機檔頭與中央目錄共用的欄位
@@ -59,8 +60,9 @@ export function buildZip() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const out = path.resolve(process.argv[2] || path.join(root, 'dist/official-url-guard.zip'));
-  const { files, data } = buildZip();
+  const args = process.argv.slice(2).filter((a) => a !== '--store');
+  const out = path.resolve(args[0] || path.join(root, 'dist/official-url-guard.zip'));
+  const { files, data } = buildZip(process.argv.includes('--store') ? { folder: '' } : {});
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, data);
   console.log(`${path.basename(out)}：${files.length} 個檔案，${Math.round(data.length / 1024)} KB`);

@@ -23,6 +23,7 @@ mkdirSync(path.join(out, 'img'), { recursive: true });
 for (const f of readdirSync(path.join(root, 'web/img')).filter((x) => x.endsWith('.png'))) copyFileSync(path.join(root, 'web/img', f), path.join(out, 'img', f));
 mkdirSync(path.join(out, 'download'), { recursive: true });
 writeFileSync(path.join(out, 'download/official-url-guard.zip'), buildZip().data);
+writeFileSync(path.join(out, 'download/official-url-guard-store.zip'), buildZip({ folder: '' }).data); // 上架商店用：manifest.json 要在最外層
 // 安裝成手機 App、接收「分享」所需的檔案
 for (const f of ['manifest.webmanifest', 'sw.js', 'app-icon-192.png', 'app-icon-512.png']) copyFileSync(path.join(root, 'web', f), path.join(out, f));
 // Gmail 收件匣過濾（Apps Script）：讓使用者直接打開複製

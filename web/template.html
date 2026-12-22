@@ -90,9 +90,9 @@ button.big { width: 100%; font-size: 22px; min-height: 64px; }
 .banner.b-official { border-color: var(--official); background: var(--official-bg); }
 .banner.b-official h2, .banner.b-official .seal { color: var(--official); }
 .seal {
-  width: 68px; height: 68px; border: 3px solid currentColor; border-radius: 6px; display: grid; place-items: center;
-  font-family: var(--font-display); font-weight: 900; font-size: 20px; line-height: 1.05; text-align: center; letter-spacing: .05em; white-space: pre-line;
-  transform: rotate(-6deg); padding: 4px;
+  min-width: 68px; min-height: 68px; border: 3px solid currentColor; border-radius: 6px; display: grid; place-items: center;
+  font-family: var(--font-display); font-weight: 900; font-size: 20px; line-height: 1.05; text-align: center; letter-spacing: .05em; white-space: pre;
+  transform: rotate(-6deg); padding: 6px 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .banner .seal { animation: stamp .28s cubic-bezier(.2, .9, .3, 1.3) both; }
@@ -117,6 +117,8 @@ button.big { width: 100%; font-size: 22px; min-height: 64px; }
 .channels-box .mono { font-family: var(--font-mono); font-size: 15px; color: var(--ink-soft); }
 .btn.go { background: var(--official); border-color: var(--official); color: var(--sheet); }
 .note { background: var(--amber-bg); border: 1px solid var(--amber); border-radius: 12px; padding: 12px 14px; }
+.quote { margin: 0; font-size: 16px; color: var(--ink-soft); overflow-wrap: anywhere; } .quote b { color: var(--ink); }
+.nowrap { white-space: nowrap; }
 .done { margin: 0; color: var(--official); font-weight: 700; }
 
 /* 收起來的區塊 */
@@ -133,7 +135,8 @@ details.rescue { border: 2px solid var(--amber); background: var(--amber-bg); }
 
 /* 政府發錢的現況 */
 .payouts details { border-top: 1px solid var(--rule); padding: 4px 0; }
-.payouts details > summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; align-items: center; gap: 8px; list-style: none; }
+.payouts details > summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; list-style: none; }
+.payouts summary .name { flex: 1 1 7em; min-width: 0; }
 .payouts details p { margin: 6px 0 0; }
 .payouts a { overflow-wrap: anywhere; }
 .tag { flex: none; display: inline-block; font-size: 15px; font-weight: 700; border: 1px solid currentColor; border-radius: 6px; padding: 0 6px; color: var(--ink-soft); }
@@ -147,7 +150,9 @@ details.rescue { border: 2px solid var(--amber); background: var(--amber-bg); }
 .learn li, #install li { margin: 4px 0; }
 footer { font-size: 16px; color: var(--ink-soft); display: flex; flex-direction: column; gap: 6px; }
 footer a { color: inherit; }
-@media (max-width: 420px) { .seal { width: 58px; height: 58px; font-size: 17px; } .banner h2 { font-size: 22px; } }
+@media (max-width: 420px) { .seal { min-width: 58px; min-height: 58px; font-size: 17px; } .banner h2 { font-size: 22px; } }
+/* 手機很窄，或把字放得很大：圖章放到標題上面，不要擠在一起 */
+@media (max-width: 300px) { .banner { grid-template-columns: 1fr; } .banner .seal { justify-self: start; } .steps li { grid-template-columns: 1fr; gap: 4px; } }
 </style>
 
 <div class="wrap">
@@ -157,14 +162,15 @@ footer a { color: inherit; }
   </header>
 
   <form class="panel" id="form">
+    <p class="warn" id="inLine" hidden>你現在是在 LINE 裡面看這一頁。去複製訊息時，這一頁可能會關掉，沒關係。複製好以後，<b>再點一次家人傳給你的網址</b>，就會回到這裡。</p>
     <ol class="steps">
       <li><span>先<b>不要點</b>訊息裡的連結。</span></li>
       <li><span>回到簡訊或 LINE，按住那則訊息，選「<b>複製</b>」。</span></li>
-      <li><span>回來這裡，按下面的按鈕。</span></li>
+      <li><span>回來這裡，按下面的按鈕。手機如果問可不可以，選「<b>允許</b>」。</span></li>
     </ol>
     <button type="button" class="primary big" id="paste">貼上訊息</button>
     <p class="warn" id="help" role="status" hidden></p>
-    <label class="cap" for="msg">訊息會出現在這裡，也可以自己打字</label>
+    <label class="cap" for="msg" id="msgLabel">訊息會出現在這裡，也可以自己打字</label>
     <textarea id="msg" spellcheck="false" placeholder="按住這裡，選「貼上」"></textarea>
     <div class="row">
       <button type="submit" id="go">檢查</button>
@@ -278,7 +284,7 @@ footer a { color: inherit; }
   }
 
   /** 訊息裡的一個連結 */
-  function card(v) {
+  function card(v, withChannels = true) {
     const bad = ['danger', 'caution', 'platform'].includes(v.level);
     const imp = v.impersonating;
     const strong = v.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight);
@@ -291,7 +297,7 @@ footer a { color: inherit; }
         h('div', {}, [`它在假裝是「${imp.name}」。`, imp.domain ? h('span', {}, ['真的網址是 ', h('b', { text: imp.domain }), '。']) : imp.hint || '']),
         imp.url ? h('a', { class: 'btn go', href: imp.url, target: '_blank', rel: 'noopener', text: '到真的網站' }) : null,
       ]) : null,
-      v.channels && v.channels.items.length && bad ? channelsBox(v.channels) : null,
+      withChannels && v.channels && v.channels.items.length && bad ? channelsBox(v.channels) : null,
       why.length > 2 ? h('details', {}, [h('summary', { text: '其他可疑的地方' }), h('ul', { class: 'reasons' }, why.slice(2, 7).map((x) => h('li', { text: x.text })))]) : null,
     ]);
   }
@@ -335,11 +341,14 @@ footer a { color: inherit; }
     ])]);
   }
 
+  /** 文字裡的市話（02-2316-3232）做成按了就能撥的連結，而且不要斷成兩行 */
+  const withPhone = (text) => text.split(/(0\d-\d{4}-\d{4})/).map((s, i) => (i % 2 ? h('a', { class: 'nowrap', href: `tel:${s.replace(/-/g, '')}`, text: s }) : s));
+
   /** 已經填了資料或付了錢怎麼辦（文字在 src/content/rescue.js） */
   function rescueFold() {
     const R = globalThis.OUG_rescue;
     return h('details', { class: 'fold rescue' }, [h('summary', { text: R.title }), h('div', { class: 'in' }, [
-      h('dl', {}, R.steps.flatMap((s) => [h('dt', { text: s.when }), h('dd', { text: s.act })])),
+      h('dl', {}, R.steps.flatMap((s) => [h('dt', { text: s.when }), h('dd', {}, withPhone(s.act))])),
       h('p', { text: R.keep }), h('p', { text: R.hangup }),
       h('a', { class: 'btn', href: 'tel:165', text: '打 165' }),
     ])]);
@@ -357,7 +366,7 @@ footer a { color: inherit; }
   function renderPayouts() {
     const { asOf, rows, note } = lookupHandouts($('place').value);
     $('payoutList').replaceChildren(...(note ? [h('div', { class: 'note', text: note })] : []), ...rows.map((r) => h('details', {}, [
-      h('summary', {}, [h('span', { class: `tag t-${r.void ? 'void' : r.key}`, text: r.status }), r.title]),
+      h('summary', {}, [h('span', { class: `tag t-${r.void ? 'void' : r.key}`, text: r.status }), h('span', { class: 'name', text: r.title })]),
       h('p', { text: `${r.when}${r.confirmed ? '' : '（依新聞報導，未見官方公告原文）'}` }),
       h('p', { text: r.how }),
       h('p', {}, [h('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.site ? `官方網站 ${r.site}` : `${r.office}官網` }), r.source ? '　' : '',
@@ -399,15 +408,20 @@ footer a { color: inherit; }
     const worst = items.find((v) => ['danger', 'caution'].includes(v.level));
     const nodes = [];
     if (demo) nodes.push(h('p', { class: 'demo', text: '下面是例子的檢查結果，不是你收到的訊息。' }));
+    // 手機裡複製的常常是更早的東西：把檢查的是哪一則寫出來，才不會拿別則的結果當這則的
+    const brief = [...text.replace(/\s+/g, ' ').trim()];
+    if (!demo) nodes.push(h('p', { class: 'quote' }, ['你檢查的是：', h('b', { text: `「${brief.slice(0, 32).join('')}${brief.length > 32 ? '…' : ''}」` })]));
     nodes.push(banner(m));
     for (const n of r.messageNotes) nodes.push(h('div', { class: 'note', text: n }));
-    nodes.push(...items.map(card));
+    // 一則訊息常有好幾個連結：只攤開最需要注意的那一個，其他的收起來
+    if (items.length) nodes.push(card(items[0]));
     if (r.handout && !items.some((v) => ['danger', 'caution', 'platform'].includes(v.level))) nodes.push(channelsBox(r.handout));
     nodes.push(h('div', { class: 'next' }, [
       h('button', { type: 'button', class: 'primary', text: demo ? '檢查我收到的訊息' : '再檢查一則訊息', onclick: startOver }),
       ...(bad && !demo ? shareButton(m, items) : []),
       m.level === 'official' || demo ? null : h('a', { class: 'btn', href: 'tel:165', text: '打 165 問警察' }),
     ]));
+    if (items.length > 1) nodes.push(h('details', { class: 'fold', id: 'others' }, [h('summary', { text: `訊息裡還有 ${items.length - 1} 個連結` }), h('div', { class: 'in' }, items.slice(1).map((v) => card(v, false)))]));
     if (bad && !demo) { nodes.push(rescueFold()); if (worst) nodes.push(reportFold(worst)); }
     out.replaceChildren(...nodes);
     $('rescueBox').hidden = bad && !demo; // 結果裡已經有了，下面不要再放一次
@@ -429,12 +443,21 @@ footer a { color: inherit; }
     $('results').scrollIntoView({ block: 'start' });
   }
   function showHelp(text) { $('help').textContent = text; $('help').hidden = false; }
-  function startOver() {
-    demo = false;
+  /** 例子要標清楚，不能讓人以為是自己收到的 */
+  function setDemo(on) {
+    demo = on;
+    $('msgLabel').textContent = on ? '這是編出來的例子，不是你收到的訊息' : '訊息會出現在這裡，也可以自己打字';
+  }
+  /** 把上一則訊息和結果都清掉：留著的話，會被當成這一則的結果 */
+  function clearOld() {
+    setDemo(false);
     $('msg').value = '';
     $('results').replaceChildren();
     $('rescueBox').hidden = false;
     $('sr').textContent = '';
+  }
+  function startOver() {
+    clearOld();
     window.scrollTo({ top: 0 });
     $('paste').focus({ preventScroll: true });
   }
@@ -445,7 +468,7 @@ footer a { color: inherit; }
   function put(plain, html = '') {
     const lib = globalThis.OUG_hiddenLinks;
     const hiddenLinks = lib && html ? lib.hiddenLinksInHtml(html, plain) : [];
-    demo = false;
+    setDemo(false);
     $('msg').value = hiddenLinks.length ? `${plain}\n${hiddenLinks.map((x) => `〔隱藏連結〕 ${x}`).join('\n')}\n` : plain;
     runAndShow();
   }
@@ -455,8 +478,9 @@ footer a { color: inherit; }
     let text = null;
     try { text = await navigator.clipboard.readText(); } catch { /* 瀏覽器不給讀，改請使用者自己貼 */ }
     if (text && text.trim()) { put(text); return; }
+    clearOld();
     showHelp(text === null ? '這個瀏覽器不讓我們直接貼上。請按住下面的框框，再選「貼上」。' : '還沒有複製到訊息。先回到簡訊或 LINE，按住那則訊息選「複製」，再回來按一次。');
-    if (text === null) { $('msg').value = ''; $('msg').focus(); }
+    if (text === null) $('msg').focus();
   });
   // 自己貼上也會自動檢查，不用再找按鈕
   $('msg').addEventListener('paste', (e) => {
@@ -468,10 +492,13 @@ footer a { color: inherit; }
     put(plain, html);
   });
   // 改了內容，上一次的結果就不算數了
-  $('msg').addEventListener('input', () => { demo = false; $('help').hidden = true; $('results').replaceChildren(); $('rescueBox').hidden = false; });
+  $('msg').addEventListener('input', () => { setDemo(false); $('help').hidden = true; $('results').replaceChildren(); $('rescueBox').hidden = false; });
+  // 框框裡還是例子的時候，一點進去或開始打字就清空，不然會和自己的訊息混在一起
+  $('msg').addEventListener('click', () => { if (demo) { clearOld(); $('msg').focus(); } });
+  $('msg').addEventListener('beforeinput', () => { if (demo) clearOld(); });
   $('next').addEventListener('click', () => {
     $('msg').value = EXAMPLES[exampleIndex++ % EXAMPLES.length];
-    demo = true;
+    setDemo(true);
     $('next').textContent = '再看另一個例子';
     runAndShow();
   });
@@ -515,6 +542,7 @@ footer a { color: inherit; }
   const ua = navigator.userAgent;
   const steps = (list) => h('ol', {}, list.map((x) => h('li', { text: x })));
   const inLine = /\bLine\//i.test(ua);
+  $('inLine').hidden = !inLine;
   const iphone = /iPhone|iPad/i.test(ua);
   const android = /Android/i.test(ua);
   const guide = {

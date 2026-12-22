@@ -27,6 +27,7 @@ async function setSetting(key, value) {
   await chrome.storage.local.set({ settings });
 }
 
+let dlFailed = false; // 剛才按下載卻失敗：不要還寫「正在自動下載」
 async function renderBlocklistStat() {
   const { blocklist165, blocklistManual } = await chrome.storage.local.get(['blocklist165', 'blocklistManual']);
   const auto = (blocklist165 && blocklist165.domains) || [];
@@ -34,7 +35,7 @@ async function renderBlocklistStat() {
   $('blStat').textContent = auto.length || manual.length
     ? `詐騙網站名單：${(auto.length + manual.length).toLocaleString()} 個網站` + (blocklist165 ? `（${new Date(blocklist165.updatedAt).toLocaleString('zh-TW', { dateStyle: 'short', timeStyle: 'short' })} 更新）` : '')
       + (blocklist165 && blocklist165.partial ? '。有些來源這次下載失敗，先用上次的資料' : '')
-    : '詐騙網站名單：正在自動下載，要等一兩分鐘。等太久的話，按「重新下載名單」。';
+    : dlFailed ? '詐騙網站名單：還沒下載成功' : '詐騙網站名單：正在自動下載，要等一兩分鐘。等太久的話，按「重新下載名單」。';
   const status = new Map(((blocklist165 && blocklist165.sources) || []).map((r) => [r.id, r]));
   $('blSources').replaceChildren(...[FEED, ...LIST_SOURCES].map((src) => {
     const r = status.get(src.id);
@@ -55,7 +56,8 @@ async function runUpdate() {
   $('blUpdate').disabled = true;
   const r = await send({ type: 'update165' });
   $('blUpdate').disabled = false;
-  if (r && r.ok) flash($('blMsg'), `✓ 下載好了，${r.count.toLocaleString()} 個網站`);
+  dlFailed = !(r && r.ok);
+  if (!dlFailed) flash($('blMsg'), `✓ 下載好了，${r.count.toLocaleString()} 個網站`);
   else flash($('blMsg'), '下載失敗，可能是網路不通。其他檢查照常運作，晚一點再試就好。', false);
   renderBlocklistStat();
 }
@@ -73,38 +75,67 @@ function parseLines(text) {
 
 /** 建議設定：除了「自動查網站開多久」（會把網址名稱送出去），其他都打開 */
 const RECOMMENDED = (key) => key !== 'rdap';
+const OFF_NAME = { blockDanger: '擋住詐騙網站', pageGuard: '假的付款頁、登記頁，跳出大警告' };
 const OFF_WARNING = {
   blockDanger: '關掉以後，點到詐騙網站不會再幫你擋下來。確定要關嗎？',
   pageGuard: '關掉以後，假的付款頁、登記頁不會再跳出大警告。確定要關嗎？',
 };
+
+let mineTouched = false; // 剛按過「改回」：全部拿掉時也留著這一區，才看得到結果
+const dirty = new Set(); // 正在編輯、還沒存的名單：別的地方改了設定，不能把打到一半的字蓋掉
 
 /** 我設定過的網站：一個一個列出來，可以直接改回來 */
 async function renderMine() {
   const data = await chrome.storage.local.get(['userTrusted', 'userBlocked', 'knownShops']);
   const groups = [['userTrusted', '不要檢查的網站（出現假的付款頁也不會警告）', '改回要檢查'], ['userBlocked', '都要擋住的網站', '不要再擋'], ['knownShops', '我認得的店（不再提醒）', '改回要提醒']]
     .filter(([k]) => (data[k] || []).length);
-  $('mineBox').hidden = !groups.length;
+  $('mineBox').hidden = !groups.length && !mineTouched;
   $('mine').replaceChildren(...groups.flatMap(([key, title, undo]) => [
     h('b', { text: title }),
     h('ul', { class: 'mine' }, data[key].map((d) => h('li', {}, [d, h('button', {
       class: 'btn small', text: undo, 'aria-label': `${undo}：${d}`,
       onclick: async () => {
-        const cur = (await chrome.storage.local.get(key))[key] || [];
-        await chrome.storage.local.set({ [key]: cur.filter((x) => x !== d) });
-        await send({ type: 'syncRules' });
+        mineTouched = true;
+        if (key === 'knownShops') await send({ type: 'forgetShop', host: d });
+        else {
+          const cur = (await chrome.storage.local.get(key))[key] || [];
+          await chrome.storage.local.set({ [key]: cur.filter((x) => x !== d) });
+          await send({ type: 'syncRules' });
+        }
+        await renderMine();
+        flash($('mineMsg'), { userTrusted: `✓ 好，以後會檢查 ${d}`, userBlocked: `✓ 好，不再擋 ${d}`, knownShops: `✓ 好，下次在 ${d} 付款會再提醒你` }[key]);
+        const next = $('mine').querySelector('button') || $('mineMsg');
+        next.focus();
       },
     })]))),
   ]));
-  $('trusted').value = (data.userTrusted || []).join('\n');
-  $('blocked').value = (data.userBlocked || []).join('\n');
+  if (!groups.length) $('mine').replaceChildren(h('p', { text: '現在沒有設定過的網站。' }));
+  if (!dirty.has('trusted')) $('trusted').value = (data.userTrusted || []).join('\n');
+  if (!dirty.has('blocked')) $('blocked').value = (data.userBlocked || []).join('\n');
 }
 
 /** 重要的保護被關掉時，不能還寫「正在保護你」 */
 async function renderState() {
   const s = await getSettings();
-  const off = Object.keys(OFF_WARNING).some((k) => s[k] === false);
-  $('stateBox').className = off ? 'off' : 'good';
-  $('stateTitle').textContent = off ? '！有重要的保護被關掉了' : '✓ 官網守門員正在保護你';
+  const off = Object.keys(OFF_WARNING).filter((k) => s[k] === false);
+  $('noNeed').hidden = off.length > 0;
+  $('stateBox').className = off.length ? 'off' : 'good';
+  $('stateTitle').textContent = off.length ? '！有重要的保護被關掉了' : '✓ 官網守門員正在保護你';
+  $('offBox').replaceChildren(...(off.length ? [
+    h('p', { text: `關掉的是：${off.map((k) => `「${OFF_NAME[k]}」`).join('、')}。` }),
+    h('button', {
+      class: 'btn primary', text: '重新打開',
+      onclick: async () => {
+        const now = await getSettings();
+        for (const k of off) { now[k] = true; const box = document.querySelector(`[data-setting="${k}"]`); if (box) box.checked = true; }
+        await chrome.storage.local.set({ settings: now });
+        await renderState();
+        flash($('setMsg'), '✓ 已經重新打開');
+        $('stateTitle').tabIndex = -1;
+        $('stateTitle').focus();
+      },
+    }),
+  ] : []));
 }
 
 async function renderStats() {
@@ -198,8 +229,10 @@ async function init() {
   await renderStats();
 
   // 自訂清單
+  for (const id of ['trusted', 'blocked']) $(id).addEventListener('input', () => dirty.add(id));
   $('saveLists').addEventListener('click', async () => {
     const t = parseLines($('trusted').value), b = parseLines($('blocked').value);
+    dirty.clear();
     const blockedSet = new Set(b.list);
     const trusted = t.list.filter((d) => !blockedSet.has(d));
     await chrome.storage.local.set({ userTrusted: trusted, userBlocked: b.list });

@@ -387,8 +387,10 @@
   const STYLE = `
     :host { all: initial; }
     * { box-sizing: border-box; font-family: "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
-    .overlay { position: fixed; inset: 0; background: rgba(20,0,0,.72); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 2147483647; }
-    .card { background: #fff; color: #1f2328; width: min(580px, 100%); max-height: calc(100vh - 24px); overflow: auto; border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,.4); }
+    .overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; border: 0; background: rgba(20,0,0,.72); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 2147483647; }
+    .overlay:not([open]) { display: none; }
+    .overlay::backdrop { background: transparent; }
+    .card { background: #fff; color: #1f2328; width: min(580px, 100%); max-height: calc(100vh - 24px); overflow: auto; scroll-padding: 120px 0 16px; border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,.4); }
     .from { display: flex; align-items: center; gap: 10px; padding: 10px 24px; font-size: 15px; line-height: 1.5; background: #eaeef2; border-radius: 16px 16px 0 0; }
     .shield { width: 28px; height: 28px; flex: none; }
     .head { background: #cf222e; color: #fff; padding: 16px 24px; position: sticky; top: 0; z-index: 1; }
@@ -418,8 +420,10 @@
     .minor { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
     .link { background: none; color: #57606a; font-size: 15px; font-weight: 400; padding: 6px 0; text-decoration: underline; text-align: left; }
     .tip { font-size: 15px; color: #57606a; margin: 10px 0 0; }
-    .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483646; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 16px; line-height: 1.5; color: #1f2328; background: #fff4d6; border-bottom: 2px solid #d97706; box-shadow: 0 2px 10px rgba(0,0,0,.15); max-height: 45vh; overflow: auto; flex-wrap: wrap; }
-    .bar.red { background: #ffebe9; border-bottom-color: #cf222e; }
+    .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483646; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 16px; line-height: 1.5; color: #1f2328; background: #fff4d6; border: 0 solid #d97706; border-bottom-width: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.15); max-height: 45vh; overflow: auto; flex-wrap: wrap; }
+    .bar.red { background: #ffebe9; border-color: #cf222e; }
+    .bar.low { top: auto; bottom: 0; border-width: 2px 0 0; box-shadow: 0 -2px 10px rgba(0,0,0,.15); }
+    .bar .short { display: none; }
     .bar .msg { flex: 1 1 420px; min-width: 0; }
     .bar .panel { flex: 1 1 100%; }
     .bar b { font-weight: 700; }
@@ -434,6 +438,7 @@
     .age { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .age button { background: #fff; color: #1f2328; border: 1px solid #6e7781 !important; font-size: 15px; font-weight: 600; padding: 4px 12px; border-radius: 8px; display: inline-block; }
     .age .new { color: #cf222e; }
+    .age span:focus { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 4px; }
     .panel { background: #fff; color: #1f2328; border-radius: 10px; padding: 10px 14px; font-size: 16px; line-height: 1.55; }
     .panel .channels { margin: 0; }
     .head.amber { background: #b45309; }
@@ -443,6 +448,20 @@
     .tag { display: inline-block; font-size: 14px; font-weight: 700; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: #ffebe9; color: #cf222e; vertical-align: 1px; }
     .toast { position: fixed; right: 16px; bottom: 16px; max-width: 360px; z-index: 2147483647; background: #1f2328; color: #fff; padding: 14px 16px; border-radius: 12px; font-size: 16px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
     @media (max-height: 620px) { .overlay { padding: 8px; } .head { padding: 10px 20px; } .head h1 { font-size: 20px; } .body { padding: 12px 20px; } .from { padding: 6px 20px; font-size: 14px; } }
+    @media (max-height: 420px) {
+      .overlay { padding: 4px; } .card { max-height: calc(100vh - 8px); scroll-padding: 8px 0 72px; }
+      .head { position: static; padding: 6px 16px; } .head h1 { font-size: 18px; } .head p.extra { display: none; }
+      .from { padding: 4px 16px; font-size: 13px; } .shield { width: 20px; height: 20px; }
+      .body { padding: 8px 16px; font-size: 15px; } .ask { font-size: 16px; margin: 0 0 6px; }
+      .btns { flex-direction: row; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .btns > * { flex: 1 1 auto; }
+      .btns.keep { position: sticky; bottom: 0; background: #fff; padding: 6px 0; z-index: 1; }
+      .overlay button, .overlay a.btn { padding: 8px 10px; font-size: 15px; }
+    }
+    @media (max-height: 420px), (max-width: 520px) {
+      .bar { padding: 8px 12px; gap: 6px; font-size: 15px; max-height: 60vh; } .bar .shield { width: 20px; height: 20px; }
+      .bar .msg { flex: 1 1 200px; padding-right: 56px; } .bar .long { display: none; } .bar .short { display: inline; }
+      .bar button { padding: 6px 10px; } .bar .x { position: absolute; top: 4px; right: 4px; }
+    }
   `;
 
   const LAYER_NAME = { url: '網址', content: '網頁內容', visual: '畫面', behavior: '網頁偷偷做的事', flow: '你填的資料送去哪', chain: '你從哪裡點進來' };
@@ -452,7 +471,9 @@
     const host = document.createElement('official-url-guard');
     // 用 !important 鎖住樣式，網頁的 CSS 不能把警告藏起來；放在 <html> 底下，網頁重畫 <body> 時不會一起被清掉
     host.style.cssText = 'all: initial !important; position: fixed !important; z-index: 2147483647 !important;';
-    document.documentElement.appendChild(host);
+    host.lang = 'zh-Hant-TW'; // 詐騙網頁常直接套英文範本，不標的話報讀軟體會用英文語音念
+    // 放在 <body> 前面：只用鍵盤的人，按第一下 Tab 就到提醒，不用先走完整個網頁
+    document.documentElement.insertBefore(host, document.body && document.body.parentNode === document.documentElement ? document.body : null);
     root = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = STYLE;
@@ -516,7 +537,7 @@
     return svg;
   }
   function fromLine() {
-    return el('div', { class: 'from' }, [shieldIcon(), el('span', {}, ['這是', el('b', { text: '官網守門員' }), '，你裝的防詐騙工具。你的電腦沒有中毒。'])]);
+    return el('div', { class: 'from' }, [shieldIcon(), el('span', { id: 'oug-from' }, ['這是', el('b', { text: '官網守門員' }), '，你裝的防詐騙工具。你的電腦沒有中毒。'])]);
   }
 
   /** 已經填了資料或付了錢怎麼辦（文字在 src/content/rescue.js） */
@@ -531,9 +552,19 @@
     ]);
   }
 
+  /**
+   * 用瀏覽器內建的對話框打開：會蓋在商店自己的彈出視窗上面，後面的網頁（含內嵌的刷卡框）整個不能點、不能打字。
+   */
+  function openModal(overlay) {
+    const open = () => { try { overlay.showModal(); } catch { overlay.setAttribute('open', ''); } };
+    overlay.addEventListener('cancel', (e) => e.preventDefault());
+    overlay.addEventListener('close', () => { if (overlay.isConnected) open(); });
+    open();
+  }
+
   /** 全頁警告打開時，鍵盤只能在警告裡移動：按 Tab 不會掉回詐騙網頁的卡號欄 */
   function trapFocus(overlay, onEscape) {
-    const items = () => [...overlay.querySelectorAll('button, a[href], summary, input')].filter((x) => !x.disabled && x.getClientRects().length);
+    const items = () => [...overlay.querySelectorAll('button, a[href], summary, input')].filter((x) => !x.disabled && (x.checkVisibility ? x.checkVisibility() : x.getClientRects().length)); // 收起來的 details 裡面的不算
     overlay.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (onEscape) onEscape(); return; }
       if (e.key !== 'Tab') return;
@@ -566,10 +597,14 @@
       text: '查查看', 'data-oug': 'age',
       on: {
         click: async () => {
-          btn.disabled = true;
+          if (btn.getAttribute('aria-disabled')) return;
+          btn.setAttribute('aria-disabled', 'true'); // 不用 disabled：焦點會掉到後面的網頁
           btn.textContent = '查詢中…';
           const r = await send({ type: 'domainAge', url: location.href });
-          box.replaceChildren(ageText(r));
+          const t = ageText(r);
+          t.tabIndex = -1;
+          box.replaceChildren(t);
+          t.focus({ preventScroll: true }); // 焦點移到結果，報讀軟體會直接念出來
           if (r && typeof r.days === 'number' && after) after(r);
         },
       },
@@ -619,7 +654,7 @@
     const top = v.reasons.filter((x) => x.weight > 0).slice(0, 4);
     const pays = Boolean(v.page && v.page.asks.length);
     const asks = pays ? v.page.asks.join('、') : v.page && v.page.creds.length ? v.page.creds.join('、') : '';
-    const canTrust = !(v.shared || v.level === 'platform' || (v.match && v.level !== 'trusted'));
+    const canTrust = !(v.noTrust || v.level === 'platform' || (v.match && v.level !== 'trusted'));
     const facts = el('dl', { class: 'facts' }, [
       imp ? el('dt', { text: '它自稱是' }) : null,
       imp ? el('dd', { text: imp.name }) : null,
@@ -633,7 +668,7 @@
       v.registrable ? el('dd', {}, [ageNode(v)]) : null,
     ]);
     const close = () => { overlay.remove(); };
-    const overlay = el('div', { class: 'overlay', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'oug-title', 'aria-describedby': 'oug-desc', 'data-oug': 'page-overlay' }, [
+    const overlay = el('dialog', { class: 'overlay', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'oug-title', 'aria-describedby': 'oug-from oug-desc', 'data-oug': 'page-overlay' }, [
       el('div', { class: 'card' }, [
         fromLine(),
         el('div', { class: 'head' }, [
@@ -666,7 +701,7 @@
               }),
               canTrust ? el('button', {
                 class: 'link', text: '以後都不要再檢查這個網站（就算出現假的付款頁也不會警告）',
-                on: { click: async () => { await send({ type: 'trustDomain', domain: v.registrable, url: location.href }); close(); } },
+                on: { click: async () => { const t = await send({ type: 'trustDomain', domain: v.registrable, url: location.href }); if (t && t.ok) { close(); toast(`好，以後不檢查 ${v.registrable} 了。想改回來：按瀏覽器右上角的盾牌圖示，再按「改回要檢查這個網站」。`); } } },
               }) : null,
               el('button', {
                 class: 'link', text: '告訴開發者：擋錯了（會打開 GitHub，需要帳號，內容會公開）',
@@ -681,12 +716,26 @@
     r.appendChild(overlay);
     // 把焦點從網頁的輸入框移開，避免繼續打字
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    openModal(overlay);
     trapFocus(overlay, () => focusFirst(overlay)); // 按 Esc 不關閉，只回到「離開這個網頁」
     focusFirst(overlay);
     watchOverlay(overlay);
   }
 
+  /**
+   * 按鈕是不是真的看得到：網頁可以蓋一張「領折價券」的假圖，讓人以為在按別的東西。
+   * 滑鼠會穿過去的圖，一般方法看不出來，所以用瀏覽器內建的遮蓋偵測。
+   */
+  function clearlyVisible(target) {
+    let seen = null;
+    try {
+      new IntersectionObserver((list) => { seen = list[list.length - 1].isVisible; }, { threshold: [0, 0.5, 1], trackVisibility: true, delay: 100 }).observe(target);
+    } catch { /* 舊版瀏覽器沒有這個功能 */ }
+    return () => seen !== false;
+  }
+
   let barShown = false;
+  let barKind = null; // 'plain'＝我們不認識這家店；'warn'＝有可疑的地方
   function showBar(v, proceeded = false) {
     if (barShown) return;
     barShown = true;
@@ -694,19 +743,30 @@
     const reason = (v.reasons.find((x) => x.weight > 0) || v.reasons[0] || { text: '' }).text.replace(/[。.]?$/, '。');
     const site = v.registrable || v.displayHost;
     const page = v.page || {};
-    const canTrust = !v.shared && v.level !== 'platform' && !v.match;
     const plainShop = !proceeded && v.plainShop; // 一般小店的結帳頁，見 src/lib/verdict.js
-    const bar = el('div', { class: 'bar' + (proceeded ? ' red' : ''), role: 'alert', 'data-oug': 'bar' }, [
+    barKind = plainShop ? 'plain' : 'warn';
+    const shownAt = Date.now();
+    let visible = () => true;
+    // 一般小店的提醒放在最下面，不要蓋住店家的選單；有可疑的才放在最上面
+    const bar = el('div', { class: 'bar' + (proceeded ? ' red' : '') + (plainShop ? ' low' : ''), role: 'alert', 'data-oug': 'bar' }, [
       shieldIcon(),
       el('div', { class: 'msg' }, proceeded
         ? [el('b', { text: '官網守門員：這個網站很可能是詐騙。' }), '不要付錢、不要轉帳，也不要填任何資料。']
         : plainShop
-          ? [el('b', { text: '官網守門員：我們不認識這家店。' }), '一般小店大多這樣，不代表是詐騙。自己找到的店，確認過再買；從簡訊、LINE、廣告點進來的，先不要填卡號。']
-          : [el('b', { text: '官網守門員：小心，這個網站有可疑的地方。' }), reason, ...(reason.includes(site) ? [] : ['現在的網站是 ', el('b', { text: site }), '。'])]),
+          ? [el('b', { text: '官網守門員：我們不認識這家店。' }), el('span', { class: 'long', text: '一般小店大多這樣，不代表是詐騙。自己找到的店，確認過再買；從簡訊、LINE、廣告點進來的，先不要填卡號。' }), el('span', { class: 'short', text: '不代表是詐騙，付錢前先確認。' })]
+          : [el('b', { text: '官網守門員：小心，這個網站有可疑的地方。' }), el('span', { class: 'long' }, [reason, ...(reason.includes(site) ? [] : ['現在的網站是 ', el('b', { text: site }), '。'])]), el('span', { class: 'short', text: '先不要付錢，也不要填資料。' })]),
       page.channels ? el('button', { class: 'outline', text: '真的要在哪裡繳？', on: { click: () => togglePanel(bar, channelsBlock(page.channels)) } }) : null,
-      plainShop && canTrust ? el('button', {
+      plainShop && !v.shared ? el('button', {
         class: 'outline', 'data-oug': 'known-shop', text: '我認得這家店，不用再提醒',
-        on: { click: async () => { await send({ type: 'dismissBanner', host: v.host }); await send({ type: 'knownShop', host: v.host }); bar.remove(); } },
+        on: {
+          click: async (e) => {
+            if (!e.isTrusted || Date.now() - shownAt < 700 || !visible()) { toast('沒有記住這家店：剛才有東西蓋住這個按鈕。'); return; }
+            await send({ type: 'knownShop', host: v.host });
+            knownOk = true;
+            bar.remove(); panel = null;
+            toast(`好，以後在 ${site} 付款不再提醒。想改回來：按瀏覽器右上角的盾牌圖示。`);
+          },
+        },
       }) : null,
       v.registrable ? el('button', {
         class: 'link', text: '這個網站開多久了？',
@@ -715,10 +775,12 @@
       plainShop ? null : el('button', { class: 'link', text: '通報這個網站', on: { click: () => report(v) } }),
       el('button', {
         class: 'x', text: '關閉', 'aria-label': '關閉提醒',
-        on: { click: () => { bar.remove(); panel = null; send({ type: 'dismissBanner', host: v.host }); } },
+        on: { click: () => { bar.remove(); panel = null; send({ type: 'dismissBanner', host: v.host, plain: plainShop }); } },
       }),
     ]);
     r.appendChild(bar);
+    const known = bar.querySelector('[data-oug="known-shop"]');
+    if (known) visible = clearlyVisible(known);
   }
 
   let panel = null;
@@ -730,12 +792,16 @@
     bar.appendChild(panel);
   }
 
+  function clearBar() {
+    barShown = false;
+    barKind = null;
+    if (root) root.querySelectorAll('.bar, .panel').forEach((x) => x.remove());
+    panel = null;
+  }
+
   // 查到網站很新之後重新判斷（可能升級成危險）
   function recheck() {
-    barShown = false;
-    const r = ui();
-    r.querySelectorAll('.bar, .panel').forEach((x) => x.remove());
-    panel = null;
+    clearBar();
     checks = Math.min(checks, MAX_CHECKS - 1);
     check();
   }
@@ -743,19 +809,23 @@
   function toast(message, ms = 9000) {
     const r = ui();
     const t = el('div', { class: 'toast', role: 'status', text: message });
-    r.appendChild(t);
+    (r.querySelector('dialog[open]') || r).appendChild(t); // 警告打開時放在警告裡，才不會被它蓋住
     setTimeout(() => t.remove(), ms);
   }
 
   // ───────── 送出前最後一道關卡：不在官方清單的網站，送出卡號（或可疑網站送出驗證碼）前先確認一次 ─────────
   let lastVerdict = null;
-  let submitOk = false; // 使用者這次瀏覽已確認過這個網站
+  let submitOk = null; // 使用者在這一頁按過「繼續送出」：'plain'＝當時只是不認識；'all'＝已經看到可疑的理由還是要送
+  let knownOk = false; // 背景說這個網站不用再問（認得的店，或這次瀏覽確認過）；每次檢查都會更新，可能變回 false
+  const isMild = (v) => Boolean(v && (v.plainShop || v.level === 'unknown'));
   let guardOpen = false;
   let bypass = false;
   const SUBMIT_WORDS = /送出|確認|確定|下一步|付款|繳費|繳納|支付|結帳|提交|立即|驗證|領取|申請|申領|登記|登錄|登入|補登|入帳|查詢|開始|下一頁|儲存|報名|完成|submit|pay|confirm|next|continue|verify|send|proceed|checkout|次へ|支払|送信/i;
 
   function guardKind() {
-    if (!deepCheck || submitOk || !lastVerdict || bypass) return null;
+    if (!deepCheck || !lastVerdict || bypass) return null;
+    // 網頁可能先給人看普通的結帳頁，再換成要驗證碼的詐騙表單：溫和情況下的確認，變可疑之後不算數
+    if (knownOk || submitOk === 'all' || (submitOk === 'plain' && isMild(lastVerdict))) return null;
     // 剛填完就按送出：先把還沒看的欄位看完
     for (const t of typedEls) noteTyped(t, typed, lastFields);
     if (['official', 'gov', 'trusted', 'skip', 'invalid'].includes(lastVerdict.level)) return null;
@@ -798,12 +868,12 @@
     // 停車費、罰單、補助這些話題，只有在頁面真的像是在收這些錢時才提
     const feeLike = doubt || v.level === 'platform' || Boolean(v.page && (v.page.channels || v.page.handout)) || kind === 'otp';
     const where = v.registrable || v.displayHost;
-    const overlay = el('div', { class: 'overlay', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'oug-ask', 'aria-describedby': 'oug-ask-to', 'data-oug': 'submit-guard' }, [
+    const overlay = el('dialog', { class: 'overlay', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'oug-ask', 'aria-describedby': 'oug-from oug-ask-to', 'data-oug': 'submit-guard' }, [
       el('div', { class: 'card' }, [
         fromLine(),
         el('div', { class: 'head ' + (v.level === 'danger' ? '' : doubt ? 'amber' : 'dark') }, [
           el('h1', { id: 'oug-ask', text: `等一下，${what}還沒送出去` }),
-          el('p', { text: '假網頁可以做得跟真的一模一樣，送出前先看一眼網址。' }),
+          el('p', { class: 'extra', text: '假網頁可以做得跟真的一模一樣，送出前先看一眼網址。' }),
         ]),
         el('div', { class: 'body' }, [
           el('p', { class: 'ask' + (doubt ? ' bad' : ''), id: 'oug-ask-to' }, [`你要把${what}交給 `, el('b', { text: where }), `（${status}）。`]),
@@ -815,12 +885,12 @@
               : '停車費、罰單、補運費、退稅、補助，都不會傳連結叫你刷卡或輸入驗證碼。' }) : null,
             ...(doubt ? (v.reasons || []).filter((x) => x.weight > 0).slice(0, 2).map((x) => el('li', { text: x.text })) : []),
           ]),
-          el('div', { class: 'btns' }, [
+          el('div', { class: 'btns keep' }, [
             el('button', { class: 'primary', 'data-oug': 'cancel-submit', text: '先不要送出', on: { click: cancel } }),
             imp && imp.url ? el('a', { class: 'btn official', href: imp.url, text: `到真的「${imp.name}」網站` }) : null,
             el('button', {
               class: doubt ? 'link' : 'outline', 'data-oug': 'confirm-submit', text: doubt ? `我確認過網址沒問題，還是要送出${what}` : `這是我自己找到的網站，繼續送出`,
-              on: { click: async () => { submitOk = true; close(); await send({ type: 'submitConfirmed', host: v.host }); proceed(); } },
+              on: { click: async () => { const plain = isMild(v); submitOk = plain ? 'plain' : 'all'; close(); await send({ type: 'submitConfirmed', host: v.host, plain }); proceed(); } },
             }),
           ]),
           channelsBlock(v.page && v.page.channels),
@@ -835,6 +905,7 @@
     ]);
     r.appendChild(overlay);
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    openModal(overlay);
     trapFocus(overlay, cancel); // 按 Esc 等於「先不要送出」
     focusFirst(overlay);
   }
@@ -910,7 +981,9 @@
       settings = res.settings;
       const { verdict: v, allowed, dismissed } = res;
       lastVerdict = v;
-      if (res.submitOk) submitOk = true;
+      knownOk = Boolean(res.submitOk);
+      // 先前說「我們不認識這家店，不代表是詐騙」，後來查到可疑的地方：那句話要收回，換成真正的提醒
+      if (barKind === 'plain' && !v.plainShop && ['caution', 'danger'].includes(v.level)) clearBar();
       // 要你付款或輸入密碼的網頁，再比對網站圖示與 Logo 是不是抄官網的
       if (!logoChecked && v.page && (v.page.asks.length || v.page.creds.length) && v.level !== 'danger') checkLogos();
       if (res.aiEligible && !aiAsked) askAi();
@@ -1147,12 +1220,20 @@
   };
   const mailSeen = new WeakMap();
 
-  function mailBanner(body, r, { chat = false } = {}) {
+  /** 同一則訊息的代碼：關掉過的不再跳出來（只存代碼，不存內容） */
+  function messageKey(text) {
+    let a = 5381, b = 52711;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = ((b * 31) + c) >>> 0; }
+    return a.toString(36) + b.toString(36);
+  }
+
+  function mailBanner(body, r, { chat = false, key = '' } = {}) {
     const what = chat ? '這則訊息' : '這封信';
     const host = document.createElement(chat ? 'official-url-guard-chat' : 'official-url-guard-mail');
     host.setAttribute('data-level', r.overall);
+    host.lang = 'zh-Hant-TW';
     host.style.cssText = chat
-      ? 'display:block;position:fixed;top:12px;right:12px;z-index:2147483646;width:min(380px,calc(100vw - 24px));box-shadow:0 6px 24px rgba(0,0,0,.25);border-radius:10px;'
+      ? 'display:block;position:fixed;top:12px;right:12px;z-index:2147483646;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 6px 24px rgba(0,0,0,.25);border-radius:10px;'
       : 'display:block;margin:0 0 12px;';
     const root = host.attachShadow({ mode: 'open' });
     const danger = r.overall === 'danger';
@@ -1163,21 +1244,24 @@
     root.innerHTML = `<style>
       .box{font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;border-radius:10px;padding:12px 14px;font-size:16px;line-height:1.55;
         border:2px solid ${danger ? '#cf222e' : '#d97706'};background:${danger ? '#ffebe9' : '#fff4d6'};color:#1f2328}
+      .top{display:flex;gap:8px;align-items:flex-start;justify-content:space-between${chat ? `;position:sticky;top:0;background:${danger ? '#ffebe9' : '#fff4d6'}` : ''}} .x{flex:none;background:#fff;color:#1f2328;border:1px solid #6e7781;padding:4px 12px!important}
       b.t{font-size:18px;display:block;margin-bottom:4px} ul{margin:4px 0 8px;padding-left:20px} li{margin:2px 0}
       .row{display:flex;gap:8px;flex-wrap:wrap} button,a.btn{font:inherit;font-size:15px;font-weight:700;border-radius:8px;padding:8px 12px;cursor:pointer;text-decoration:none} button:focus-visible,a:focus-visible{outline:3px solid #0969da;outline-offset:2px}
       .rep{background:#fff;color:#cf222e;border:2px solid #cf222e} .ok{background:#1a7f37;color:#fff;border:0} .fp{background:transparent;border:0;color:#57606a;text-decoration:underline;font-weight:400}
-    </style><div class="box" role="alert"><b class="t"></b><ul></ul><div class="row"></div></div>`;
-    root.querySelector('.t').textContent = danger ? `⚠ 官網守門員：${what}很可能是詐騙，不要點連結，也不要回覆` : `⚠ 官網守門員：${what}有可疑的地方，先不要照做`;
+    </style><div class="box" role="alert"><div class="top"><b class="t"></b><button class="x" type="button">關閉</button></div><ul></ul><div class="row"></div></div>`;
+    root.querySelector('.x').addEventListener('click', () => { host.remove(); if (key) send({ type: 'dismissMessage', key }); });
+    root.querySelector('.t').textContent = danger ? `⚠ 官網守門員：${what}很可能是詐騙，不要點連結，也不要回覆` : r.fromKnownShop ? '官網守門員：先確認這是不是你自己下的訂單，再付錢' : `⚠ 官網守門員：${what}有可疑的地方，先不要照做`;
     const ul = root.querySelector('ul');
     for (const t of [...new Set(reasons)].slice(0, 3)) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
     const row = root.querySelector('.row');
     if (imp && imp.url) { const a = document.createElement('a'); a.className = 'btn ok'; a.href = imp.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `到真的「${imp.name}」網站查`; row.appendChild(a); }
     // 正確的繳費／查詢管道（例如通行費 → 遠通電收官網）
     const ch = r.worst && r.worst.channels;
-    const chLink = ch && ch.items.find((it) => it.url && (!imp || it.url !== imp.url));
+    const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+    const chLink = ch && ch.items.find((it) => it.url && !(imp && imp.url && hostOf(it.url) === hostOf(imp.url))); // 同一個網站不要放兩個按鈕
     if (chLink) { const a = document.createElement('a'); a.className = 'btn ok'; a.href = chLink.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `正確管道：${chLink.name}`; row.appendChild(a); }
     if (r.worst) {
-      const b = document.createElement('button'); b.className = 'rep'; b.textContent = '通報這個網址'; b.title = '會打開政府的通報網站，幫你填好網址。你自己按送出才會送出去。';
+      const b = document.createElement('button'); b.className = danger ? 'rep' : 'fp'; b.textContent = '通報這個網址'; b.title = '會打開政府的通報網站，幫你填好網址。你自己按送出才會送出去。';
       b.addEventListener('click', async () => {
         // 截圖存證：把整封信或整段對話（含寄件人）截下來，警告框先藏起來
         host.style.visibility = 'hidden';
@@ -1194,9 +1278,6 @@
     }
     if (chat) {
       // 浮動警告：不插進對話內容裡（通訊軟體的畫面由它自己的程式管理，插入元素可能被移除或弄亂版面）
-      const close = document.createElement('button'); close.className = 'fp'; close.textContent = '關閉';
-      close.addEventListener('click', () => host.remove());
-      row.appendChild(close);
       for (const old of document.querySelectorAll('official-url-guard-chat')) old.remove();
       document.documentElement.appendChild(host);
     } else {
@@ -1224,9 +1305,10 @@
       // 連結用真正的網址（a.href），不是顯示的文字；Gmail 的安全轉址另外放在 data-saferedirecturl
       const links = [...body.querySelectorAll('a[href]')].slice(0, 50).map((a) => a.href).filter((h) => /^https?:/i.test(h));
       const head = [mailClient.subject(), sender ? `From: ${sender.name} <${sender.address}>` : ''].filter(Boolean).join('\n');
-      const r = await send({ type: 'assessEmail', text: `${head}\n${text}`, links, sender });
-      if (!r || !r.overall || body.previousElementSibling?.tagName === 'OFFICIAL-URL-GUARD-MAIL') continue;
-      mailBanner(body, r);
+      const key = messageKey(JSON.stringify([head, text, links]));
+      const r = await send({ type: 'assessEmail', text: `${head}\n${text}`, links, sender, key });
+      if (!r || !r.overall || r.dismissed || body.previousElementSibling?.tagName === 'OFFICIAL-URL-GUARD-MAIL') continue;
+      mailBanner(body, r, { key });
     }
   }
   // 簡訊（Google 訊息網頁版）與通訊軟體網頁版：畫面上每一則對方傳來的訊息都檢查一次
@@ -1263,7 +1345,7 @@
       if (!links.length && !LOOKS_LIKE_URL.test(text) && text.length < 20) { chatSeen.set(el, key); clearChatMark(el); continue; }
       let r = chatCache.get(key);
       if (!r) {
-        r = await send({ type: 'assessEmail', text, links, source: 'chat' });
+        r = await send({ type: 'assessEmail', text, links, source: 'chat', key: messageKey(key) });
         if (!r) continue; // 這次沒有結果（例如擴充功能剛更新）：不記錄，下次再檢查
         if (chatCache.size > 300) chatCache.clear();
         chatCache.set(key, r);
@@ -1274,9 +1356,9 @@
       const reasons = [...(r.worst ? r.worst.reasons.filter((x) => x.weight > 0).map((x) => x.text) : []), ...r.messageNotes];
       el.title = `⚠ 官網守門員：${reasons.slice(0, 2).join('；') || '這則訊息有可疑的地方'}`;
       // 朋友之間常互傳各種連結，只有「很可能是詐騙」才跳出浮動警告；「可疑」只在訊息上加橘色外框
-      if (r.overall === 'danger' && chatWarned.get(el) !== key) {
+      if (r.overall === 'danger' && !r.dismissed && chatWarned.get(el) !== key) {
         chatWarned.set(el, key);
-        mailBanner(el, r, { chat: true });
+        mailBanner(el, r, { chat: true, key: messageKey(key) });
       }
     }
   }

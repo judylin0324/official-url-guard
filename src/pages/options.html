@@ -55,12 +55,13 @@
       <img src="../../icons/icon-128.png" alt="">
       <div>
         <h1>設定</h1>
-        <p>這些都已經幫你設定好了，<b>一般人不用改</b>，直接關掉這一頁就可以。</p>
+        <p id="noNeed">這些都已經幫你設定好了，<b>一般人不用改</b>，直接關掉這一頁就可以。</p>
       </div>
     </header>
 
     <section class="good" id="stateBox">
       <h2 id="stateTitle">✓ 官網守門員正在保護你</h2>
+      <div id="offBox"></div>
       <p id="statsLine" hidden></p>
       <div id="blStat">詐騙網站名單：檢查中…</div>
       <div class="row"><button class="btn small" id="blUpdate">重新下載名單</button><span id="blMsg" role="status"></span></div>
@@ -71,7 +72,7 @@
       <p>建議全部打開。改了會自動儲存。</p>
       <label class="toggle"><input type="checkbox" data-setting="blockDanger"><span><b>擋住詐騙網站</b><small>打開假冒的網址，或 165 公布的詐騙網站之前，先擋下來。</small></span></label>
       <label class="toggle"><input type="checkbox" data-setting="pageGuard"><span><b>假的付款頁、登記頁，跳出大警告</b><small>網頁說自己是政府或銀行，要你刷卡、轉帳、填驗證碼，網址卻不對時，先警告你。</small></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="showBanner"><span><b>不認識的網站要你付錢時，在上方提醒</b><small>一條黃色的提醒，不會擋住網頁。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="showBanner"><span><b>不認識的網站要你付錢時，提醒我</b><small>一條黃色的提醒，按「關閉」就會收起來。</small></span></label>
       <label class="toggle"><input type="checkbox" data-setting="markLinks"><span><b>把網頁上可疑的連結框起來</b><small>紅框是很可能有詐騙，橘框是有可疑的地方。</small></span></label>
       <div class="row"><button class="btn small" id="resetAll">全部恢復成建議設定</button><span id="setMsg" role="status"></span></div>
     </section>
@@ -79,6 +80,7 @@
     <section id="mineBox" hidden>
       <h2>我設定過的網站</h2>
       <div id="mine"></div>
+      <div id="mineMsg" role="status"></div>
     </section>
 
     <section>

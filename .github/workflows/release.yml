@@ -28,7 +28,7 @@ jobs:
       - name: 打包擴充功能
         run: |
           mkdir -p dist
-          # 和網站上的下載檔用同一個程式（檔案直接放在最外層，檔名只用英文）
+          # 和網站上的下載檔用同一個程式（包在一個資料夾裡，檔名只用英文）
           node tools/build-zip.mjs "dist/official-url-guard-${TAG}.zip"
           unzip -tq "dist/official-url-guard-${TAG}.zip"
           node tools/build-gmail.mjs

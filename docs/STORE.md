@@ -10,7 +10,7 @@
 ## 步驟
 
 1. 註冊開發人員帳號（上表連結）。
-2. 下載 <https://judylin0324.github.io/official-url-guard/download/official-url-guard.zip>，直接上傳這個檔案，不用改。
+2. 下載 <https://judylin0324.github.io/official-url-guard/download/official-url-guard-store.zip>，直接上傳這個檔案，不用改。
 3. 貼上下面的文字，上傳圖示（`icons/icon-128.png`）和至少一張畫面截圖。
 4. 隱私權政策網址填 <https://judylin0324.github.io/official-url-guard/privacy.html>。
 5. 送出審查。因為要讀取所有網站，審查可能比較久，也可能來信詢問權限用途，用下面的說明回覆即可。
@@ -53,7 +53,7 @@
 | `webNavigation` | 在網頁打開之前檢查網址，並記錄這個分頁是從哪裡點進來的（只記在瀏覽器關閉就清除的暫存區）。 |
 | `webRequest` | 只觀察、不攔截也不修改：看中間經過哪些跳轉，以及表單資料送到哪個網站。 |
 | `declarativeNetRequestWithHostAccess` | 用瀏覽器內建規則擋住名單上的詐騙網站，請求不會送出。 |
-| `alarms` | 每天更新一次名單。 |
+| `alarms` | 每天更新一次名單、查一次有沒有新版本；使用者按「這次先進去」之後，30 分鐘到了要恢復攔截。 |
 | `contextMenus` | 在連結上按右鍵，不打開就能檢查。 |
 | `downloads` | 使用者按「通報」時，把網頁畫面存到自己的下載資料夾。 |
 

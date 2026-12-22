@@ -54,9 +54,10 @@ button { font: inherit; }
 .btn.small { padding: 6px 12px; font-size: 15px; }
 .linkbtn { appearance: none; background: none; border: 0; padding: 4px 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; font-size: 15px; text-align: left; }
 input[type="text"], input[type="url"], textarea {
-  width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+  width: 100%; border: 1px solid var(--gray); border-radius: 10px; padding: 8px 10px;
   background: var(--card); color: var(--text); font: inherit;
 }
+::placeholder { color: var(--muted); opacity: 1; }
 
 /* 判斷結果卡片 */
 .verdict { border-radius: var(--radius); padding: 14px; background: var(--card); border: 1px solid var(--line); }
@@ -93,6 +94,10 @@ input[type="text"], input[type="url"], textarea {
 .lv-danger { border-color: var(--red); background: var(--red-bg); }
 .lv-danger .icon { background: var(--red); }
 .lv-unknown .icon, .lv-trusted .icon, .lv-skip .icon, .lv-invalid .icon { background: var(--gray); }
+/* 使用者自己設定的（擋住、認得的店）：不是判斷結果，不用紅色黃色 */
+.lv-mine { border-color: var(--line); background: var(--card); }
+.lv-mine .icon { background: var(--gray); }
+.lv-mine .todo { color: inherit; font-weight: 400; }
 .muted { color: var(--muted); }
 
 /* 已經填了資料或付了錢怎麼辦 */

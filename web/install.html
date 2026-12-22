@@ -32,6 +32,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .addr { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .addr code { font-size: 20px; font-weight: 700; padding: 8px 14px; background: var(--paper); border-radius: 8px; border: 1px solid var(--rule); }
 .shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; margin: 10px 0; }
+.steps ol { margin: 0 0 10px; padding-left: 26px; } .steps ol li { margin: 6px 0; }
+kbd { font: inherit; font-weight: 700; padding: 1px 8px; border: 1px solid var(--ink-soft); border-radius: 6px; background: var(--paper); white-space: nowrap; }
+.stay { background: var(--amber-bg); border: 1px solid var(--amber); border-radius: 10px; padding: 8px 14px; font-weight: 700; }
 .soft { color: var(--ink-soft); font-size: 16px; }
 .done { color: var(--official); font-weight: 700; }
 details { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 4px 20px; }
@@ -63,42 +66,65 @@ details li { margin: 6px 0; }
     <button type="button" id="isChrome" aria-pressed="true">Chrome</button>
     <button type="button" id="isEdge" aria-pressed="false">Edge</button>
   </div>
+  <div class="pick" role="group" aria-label="你用哪一種電腦">
+    <span>你的電腦是：</span>
+    <button type="button" id="isWin" aria-pressed="true">Windows</button>
+    <button type="button" id="isMac" aria-pressed="false">Mac</button>
+  </div>
 
   <ol class="steps">
     <li>
       <h2>下載</h2>
       <p><a class="btn primary" href="download/official-url-guard.zip" download>下載官網守門員</a></p>
-      <p class="soft">會下載一個叫 official-url-guard 的壓縮檔<span id="ver"></span>，通常在「下載」資料夾裡。</p>
+      <p class="soft">會下載一個叫 official-url-guard 的壓縮檔<span id="ver"></span>。</p>
     </li>
     <li>
-      <h2>解壓縮，放到不會刪掉的地方</h2>
-      <p><b>Windows：</b>在那個檔案上按<b>滑鼠右鍵</b>，選「<b>解壓縮全部</b>」，再按「解壓縮」。</p>
-      <p><b>Mac：</b>在那個檔案上按兩下。</p>
-      <p>會多出一個資料夾。把它拖到「<b>文件</b>」資料夾裡。<b>以後不能刪掉或移走它</b>，不然官網守門員會消失。</p>
+      <h2>解壓縮，放到「文件」裡</h2>
+      <ol class="for-win">
+        <li>按住鍵盤的 <kbd>⊞ Windows 鍵</kbd> 再按 <kbd>E</kbd>，打開檔案總管。按左邊的「<b>下載</b>」。</li>
+        <li>在 official-url-guard 上按<b>滑鼠右鍵</b>，選「<b>解壓縮全部</b>」，再按「解壓縮」。（不要按兩下打開它，那樣沒有真的解壓縮。）</li>
+        <li>會跳出一個新視窗，裡面有一個 <b>official-url-guard 資料夾</b>。按它一下，再按 <kbd>Ctrl</kbd>＋<kbd>X</kbd>（剪下）。</li>
+        <li>按左邊的「<b>文件</b>」，再按 <kbd>Ctrl</kbd>＋<kbd>V</kbd>（貼上）。</li>
+      </ol>
+      <ol class="for-mac" hidden>
+        <li>打開 Finder，按左邊的「<b>下載項目</b>」。</li>
+        <li>在 official-url-guard 上按兩下，會多出一個同名的資料夾。已經是資料夾的話，這一步不用做。</li>
+        <li>把那個<b>資料夾</b>拖到左邊的「<b>文件</b>」。</li>
+      </ol>
+      <p><b>放好以後不能刪掉或移走它</b>，不然官網守門員會消失。</p>
     </li>
     <li>
       <h2>打開瀏覽器的「擴充功能」頁面</h2>
-      <p>按「複製」，貼到瀏覽器最上面的網址列，再按 Enter。</p>
-      <div class="addr"><code id="addr">chrome://extensions</code><button type="button" id="copy">複製</button><span class="done" id="copied" role="status"></span></div>
+      <p class="stay">這一頁不要關掉，等一下還要回來看第 4、5 步。</p>
+      <ol>
+        <li>先按這裡的「複製」：
+          <div class="addr"><code id="addr">chrome://extensions</code><button type="button" id="copy">複製</button><span class="done" id="copied" role="status"></span></div></li>
+        <li>按瀏覽器最上面的「<b>＋</b>」，開一個新的分頁。</li>
+        <li>按 <span class="for-win"><kbd>Ctrl</kbd>＋<kbd>V</kbd></span><span class="for-mac" hidden><kbd>⌘</kbd>＋<kbd>V</kbd></span> 貼上，再按 <kbd>Enter</kbd>。</li>
+      </ol>
     </li>
     <li>
       <h2>打開「開發人員模式」</h2>
       <p class="for-chrome">開關在畫面<b>右上角</b>。按一下，變成藍色就是打開了。</p>
       <img class="shot for-chrome" src="img/dev-mode.png" width="680" height="62" alt="擴充功能頁面右上角的「開發人員模式」開關，用紅圈標出來">
-      <p class="for-edge" hidden>開關在畫面<b>左邊</b>，叫「開發人員模式」。找不到的話，把視窗放大，或按左上角的「≡」。</p>
+      <p class="for-edge" hidden>開關在畫面<b>左邊最下面</b>。按一下，變成藍色就是打開了。左邊沒有看到的話，先按左上角的「<b>≡</b>」。</p>
+      <img class="shot for-edge" hidden src="img/edge-dev-mode.png" width="560" height="534" alt="Edge 擴充功能頁面左下方的「開發人員模式」開關，用紅圈標出來">
       <p class="soft">名字聽起來很專業，不用怕。因為這個工具還沒有放上瀏覽器的商店，才要多這一步。<b>裝好以後這個開關要一直開著</b>，關掉的話，官網守門員就會停止保護你。</p>
     </li>
     <li>
       <h2>選剛才的資料夾</h2>
-      <p>按「<b class="for-chrome">載入未封裝項目</b><b class="for-edge" hidden>載入解壓縮</b>」，到「文件」裡找到 <b>official-url-guard</b> 資料夾，點它一下，再按「選擇資料夾」。</p>
+      <p>按「<b class="for-chrome">載入未封裝項目</b><b class="for-edge" hidden>載入解壓縮</b>」。</p>
       <img class="shot for-chrome" src="img/load.png" width="680" height="117" alt="擴充功能頁面左上方的「載入未封裝項目」按鈕，用紅圈標出來">
-      <p class="soft">選資料夾的視窗裡，看起來會是空的。這是正常的，它只顯示資料夾，不顯示檔案。</p>
+      <img class="shot for-edge" hidden src="img/edge-load.png" width="860" height="227" alt="Edge 擴充功能頁面上方的「載入解壓縮」按鈕，用紅圈標出來">
+      <p>會跳出選資料夾的視窗。按左邊的「<b>文件</b>」，按一下 <b>official-url-guard</b> 資料夾，再按「<b class="for-win">選擇資料夾</b><b class="for-mac" hidden>選取</b>」。</p>
+      <p class="soft">不小心按兩下進到資料夾裡面，看到 icons 和 src，也沒關係，直接按「<span class="for-win">選擇資料夾</span><span class="for-mac" hidden>選取</span>」就好。</p>
     </li>
   </ol>
 
   <div class="box ok">
     <h2>✓ 看到綠色盾牌，就是裝好了</h2>
-    <img class="shot" src="img/loaded.png" width="844" height="265" alt="擴充功能頁面上出現官網守門員和綠色盾牌">
+    <img class="shot for-chrome" src="img/loaded.png" width="844" height="265" alt="擴充功能頁面上出現官網守門員和綠色盾牌">
+    <img class="shot for-edge" hidden src="img/edge-loaded.png" width="860" height="235" alt="Edge 擴充功能頁面上出現官網守門員和綠色盾牌">
     <p>瀏覽器會自動打開一頁使用說明。之後照平常上網就好，不用設定。</p>
   </div>
 
@@ -106,7 +132,7 @@ details li { margin: 6px 0; }
   <details>
     <summary>出現「資訊清單檔案遺失或無法讀取」</summary>
     <div>
-      <p>選錯資料夾了。請再按一次「<span class="for-chrome">載入未封裝項目</span><span class="for-edge" hidden>載入解壓縮</span>」，改選<b>打開後直接看得到 icons 和 src</b> 的那一個。有時候資料夾裡面還有一個同名的資料夾，要選裡面那個。</p>
+      <p>選錯資料夾了。請再按一次「<span class="for-chrome">載入未封裝項目</span><span class="for-edge" hidden>載入解壓縮</span>」，改選「文件」裡的 official-url-guard。如果打開後只看到另一個同名的資料夾，就選<b>裡面那個</b>。打開後直接看得到 icons 和 src 的，才是對的。</p>
       <p>如果根本沒有解壓縮，請回到第 2 步。</p>
     </div>
   </details>
@@ -125,20 +151,22 @@ details li { margin: 6px 0; }
   <details id="update">
     <summary>已經裝過了，要更新成新版本</summary>
     <div>
-      <p>還沒上架商店，所以不會自己更新。詐騙網站的名單每天會自動更新，只有工具本身要這樣換：</p>
+      <p>還沒上架商店，所以不會自己更新。詐騙網站的名單每天會自動更新，只有工具本身要這樣換。你的設定都會留著。</p>
       <ol>
-        <li>按上面的「下載官網守門員」，再解壓縮。</li>
-        <li>打開新的資料夾，把裡面<b>全部的東西</b>複製起來。</li>
-        <li>貼到<b>原本的</b>資料夾裡，選「<b>取代</b>」。</li>
-        <li>回到第 3 步的「擴充功能」頁面，在「官網守門員」那一格按<b>轉圈的箭頭 ↻</b>。</li>
+        <li><a class="btn" href="download/official-url-guard.zip" download>下載新版本</a></li>
+        <li class="for-win">按住 <kbd>⊞ Windows 鍵</kbd> 再按 <kbd>E</kbd>，按左邊的「下載」。在<b>最新的</b> official-url-guard 上按滑鼠右鍵，選「解壓縮全部」，再按「解壓縮」。</li>
+        <li class="for-win">跳出的視窗裡有一個 official-url-guard 資料夾。按它一下，按 <kbd>Ctrl</kbd>＋<kbd>X</kbd>；再按左邊的「文件」，按 <kbd>Ctrl</kbd>＋<kbd>V</kbd>。</li>
+        <li class="for-win">電腦會問要不要取代，選「<b>取代目的地中的檔案</b>」。</li>
+        <li class="for-mac" hidden>到「下載項目」，在<b>最新的</b> official-url-guard 上按兩下，再把多出來的資料夾拖到「文件」。電腦會問要不要取代，選「<b>取代</b>」。</li>
+        <li>按瀏覽器右上角的<b>綠色盾牌</b>，再按「<b>完成更新</b>」。看到「✓ 更新好了」就完成了。</li>
       </ol>
-      <p><b>忘記原本的資料夾在哪裡？</b>在「擴充功能」頁面，按「官網守門員」的「詳細資料」，往下找「載入來源」，後面寫的就是。</p>
-      <p><b>還是不會？</b>按「移除」把舊的拿掉，再照上面的步驟重裝一次就好。只有你自己設定過的網站要重設。</p>
+      <p><b>盾牌裡沒有「完成更新」？</b>開一個新的分頁，在網址列打 <code class="addr-text">chrome://extensions</code>，按 Enter。在「官網守門員」那一格，按<span class="for-chrome">轉圈的箭頭 <b>↻</b></span><span class="for-edge" hidden>「<b>重新載入</b>」</span>。</p>
+      <p><b>電腦沒有問要不要取代，或更新後還是舊的？</b>表示以前裝在別的資料夾。最簡單的做法：在那一頁按官網守門員的「移除」，再從上面的第 3 步開始做一次。只有你自己設定過的網站要重設。</p>
     </div>
   </details>
   <details>
     <summary>不想用了，要怎麼移除？</summary>
-    <div><p>到第 3 步的「擴充功能」頁面，在「官網守門員」那一格按「移除」。再把「文件」裡的 official-url-guard 資料夾刪掉。</p></div>
+    <div><p>開一個新的分頁，在網址列打 <code class="addr-text">chrome://extensions</code>，按 Enter。在「官網守門員」那一格按「移除」。再把「文件」裡的 official-url-guard 資料夾刪掉。</p></div>
   </details>
 
   <p class="soft">這是民間做的工具，不是政府的，也沒辦法抓到全部的詐騙。不確定就打 165（警察的反詐騙電話，24 小時）。<br>
@@ -158,14 +186,23 @@ details li { margin: 6px 0; }
     document.querySelectorAll('.for-chrome').forEach((e) => { e.hidden = isEdge; });
     $('isEdge').setAttribute('aria-pressed', String(isEdge));
     $('isChrome').setAttribute('aria-pressed', String(!isEdge));
-    $('addr').textContent = isEdge ? 'edge://extensions' : 'chrome://extensions';
+    for (const e of [$('addr'), ...document.querySelectorAll('.addr-text')]) e.textContent = isEdge ? 'edge://extensions' : 'chrome://extensions';
     $('copied').textContent = '';
   }
+  function pickOs(isMac) {
+    document.querySelectorAll('.for-mac').forEach((e) => { e.hidden = !isMac; });
+    document.querySelectorAll('.for-win').forEach((e) => { e.hidden = isMac; });
+    $('isMac').setAttribute('aria-pressed', String(isMac));
+    $('isWin').setAttribute('aria-pressed', String(!isMac));
+  }
+  $('isMac').addEventListener('click', () => pickOs(true));
+  $('isWin').addEventListener('click', () => pickOs(false));
+  pickOs(/Macintosh/.test(ua));
   $('isEdge').addEventListener('click', () => pick(true));
   $('isChrome').addEventListener('click', () => pick(false));
   pick(edge);
   $('copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('addr').textContent); $('copied').textContent = '✓ 複製好了，貼到網址列'; }
+    try { await navigator.clipboard.writeText($('addr').textContent); $('copied').textContent = '✓ 複製好了。接著按最上面的「＋」'; }
     catch { getSelection().selectAllChildren($('addr')); $('copied').textContent = '請按 Ctrl+C 複製（Mac 是 ⌘+C）'; }
   });
   const openTarget = () => { const d = location.hash === '#update' && $('update'); if (d) { d.open = true; d.scrollIntoView(); } };

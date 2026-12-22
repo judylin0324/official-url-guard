@@ -16,7 +16,9 @@ export const LEVEL_INFO = {
   invalid: { icon: '?', title: '看不懂這個網址' },
 };
 const PLAIN_SHOP = { icon: '!', title: '我們不認識這家店', todo: '一般小店大多這樣，不代表是詐騙。自己找到的店，確認過再買；從簡訊、LINE、廣告點進來的，先不要填卡號。' };
-export const levelInfo = (v) => (v.plainShop ? PLAIN_SHOP : LEVEL_INFO[v.level] || LEVEL_INFO.unknown);
+const KNOWN_SHOP = { icon: '–', title: '這是你認得的店', todo: '你設定過不用再提醒。之後要是出現別的可疑地方，還是會警告你。' };
+const USER_BLOCKED = { icon: '–', title: '你設定過要擋住這個網站', todo: '所以我們沒有打開它。這不代表它是詐騙。', todoLink: '所以打開它的時候會先擋下來。這不代表它是詐騙。' };
+export const levelInfo = (v) => (v.userBlocked ? USER_BLOCKED : v.known ? KNOWN_SHOP : v.plainShop ? PLAIN_SHOP : LEVEL_INFO[v.level] || LEVEL_INFO.unknown);
 
 export function h(tag, attrs = {}, children = []) {
   const e = document.createElement(tag);
@@ -48,6 +50,7 @@ export function hostWithRegistrable(v) {
 export function realSite(v) {
   const host = v.displayHost || v.host || '';
   const reg = v.registrable || '';
+  if (['official', 'gov'].includes(v.level)) return null; // 官方網站的分站（messages.google.com），不用多說一句讓人疑惑
   if (!reg || host === reg || host === `www.${reg}` || !host.endsWith(reg)) return null;
   return h('div', { class: 'real' }, ['其實會連到：', h('b', { text: reg })]);
 }
@@ -98,10 +101,11 @@ export function splitReasons(v, max = 2) {
  */
 export function renderVerdict(v, { context = 'page' } = {}) {
   const info = levelInfo(v);
-  const { first, rest } = v.plainShop ? { first: [], rest: v.reasons.filter((r) => r.weight > 0) } : splitReasons(v);
+  const { first, rest } = v.userBlocked ? { first: [], rest: [] } : v.known || v.plainShop ? { first: [], rest: v.reasons.filter((r) => r.weight > 0) } : splitReasons(v);
   const more = pageRows(v);
   const todo = context === 'item' ? null : context === 'link' && info.todoLink ? info.todoLink : info.todo;
-  const card = h('div', { class: `verdict lv-${v.level}` }, [
+  const mine = v.userBlocked || v.known;
+  const card = h('div', { class: `verdict ${mine ? 'lv-mine' : `lv-${v.level}`}` }, [
     h('div', { class: 'row' }, [
       h('div', { class: 'icon', 'aria-hidden': 'true', text: info.icon }),
       h('div', {}, [
@@ -114,7 +118,7 @@ export function renderVerdict(v, { context = 'page' } = {}) {
     todo ? h('p', { class: 'todo', text: todo }) : null,
     first.length ? h('ul', {}, first.map((r) => h('li', { text: r.text }))) : null,
   ]);
-  const bad = ['danger', 'caution', 'platform'].includes(v.level);
+  const bad = !(v.userBlocked || v.known) && ['danger', 'caution', 'platform'].includes(v.level);
   const imp = v.impersonating;
   if (imp && ['danger', 'caution'].includes(v.level)) {
     card.append(h('div', { class: 'official-link' }, [

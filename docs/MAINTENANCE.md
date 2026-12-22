@@ -97,8 +97,11 @@ Windows 可以直接雙擊：
 ### 發行新版本
 
 1. 改 `manifest.json` 與 `package.json` 的 `version`。
-2. `npm test`、`node test/e2e.mjs` 通過後推送，再推版本標籤（例如 `v0.8.0`）。
-3. 「打包發行版」會自動建立 GitHub Release 並附上 zip。
+2. `npm test`、`node test/e2e.mjs`、`node test/e2e-handout.mjs` 通過後推送到 `main`。「發布網站」會把新的安裝檔與版本號放上安裝說明頁，舊版使用者的工具列視窗會出現「有新版本」。
+3. 要留一份正式紀錄時，再推版本標籤（例如 `v0.11.0`）；「打包發行版」會自動建立 GitHub Release 並附上 zip。
+4. 已上架商店的話，把 `download/official-url-guard-store.zip`（或 `node tools/build-zip.mjs dist/store.zip --store`）上傳到商店後台，見 [STORE.md](STORE.md)。
+
+安裝步驟的畫面有改（例如 Chrome 換了按鈕位置）時，重拍 `web/img/` 的截圖，並更新 `web/install.html`。
 
 ## 本機開發
 
@@ -108,4 +111,5 @@ node test/e2e.mjs           # 端對端測試（需要 playwright 與 Chromium�
 node test/e2e-handout.mjs   # 政府發錢的端對端測試（約 30 秒，可和上一個同時跑）
 node tools/build-feed.mjs   # 試跑涉詐清單彙整
 node tools/build-pages.mjs  # 產生 GitHub Pages 網站內容到 _site/
+node tools/build-zip.mjs    # 產生擴充功能安裝檔到 dist/
 ```

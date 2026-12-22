@@ -320,6 +320,15 @@ async function uiClick(p, value) {
   await r.cdp.detach();
   return true;
 }
+/** 用真的滑鼠去按（「我認得這家店」只接受真的點擊） */
+async function uiMouse(p, value) {
+  const r = await uiFind(p, value);
+  if (!r) return false;
+  const { model } = await r.cdp.send('DOM.getBoxModel', { nodeId: r.n.nodeId });
+  await r.cdp.detach();
+  await p.mouse.click((model.border[0] + model.border[4]) / 2, (model.border[1] + model.border[5]) / 2);
+  return true;
+}
 
 // 1. 仿冒網址：連線前攔截
 await page.goto('https://ctbc-bank.top/login').catch(() => {});
@@ -555,7 +564,7 @@ check('確認畫面打開時，按 Tab 不會跑回網頁的欄位', await page.
 await page.keyboard.press('Escape');
 await settle(300);
 check('按 Esc 關閉確認畫面，而且沒有送出', (await uiText(page, 'submit-guard')) === null && (await page.title()) !== 'PAID', await page.title());
-await uiClick(page, 'known-shop');
+await uiMouse(page, 'known-shop');
 await settle(500);
 await sw.evaluate(async () => { await chrome.storage.session.remove(['submitOk', 'dismissed']); });
 await page.goto('https://handmade-goods.com/checkout');

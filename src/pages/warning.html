@@ -21,6 +21,7 @@
     .urlbox .real { margin-top: 4px; }
     .imp { background: var(--green-bg); border: 1px solid var(--green); border-radius: 12px; padding: 12px 14px; }
     .imp b { color: var(--green); }
+    body:has(.mine) { background: var(--bg); } .mine h1 { color: var(--text); } .mine .urlbox { background: var(--gray-bg); border-color: var(--line); } .mine .urlbox .host b { color: var(--text); }
     ul { margin: 6px 0 0; padding-left: 20px; }
     li { margin: 4px 0; }
     .btns { display: grid; gap: 10px; }
@@ -52,8 +53,8 @@
         <div class="host" id="host"></div>
       </div>
       <div class="imp" id="imp" hidden></div>
-      <details class="plain" open>
-        <summary>為什麼說它是假的？</summary>
+      <details class="plain" id="why" open>
+        <summary id="whyTitle">為什麼說它是假的？</summary>
         <ul id="reasons"></ul>
       </details>
       <div id="rescue"></div>

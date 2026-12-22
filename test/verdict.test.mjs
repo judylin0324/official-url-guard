@@ -113,6 +113,19 @@ test('一般小店的結帳頁：語氣和詐騙警告分開；有任何嚴重�
   assert.equal(isPlainShop(v), true);
   assert.equal(isPlainShop(shop('https://smallshop.top/')), false, '可疑的結尾');
   assert.equal(isPlainShop(shop('https://my-small-shop.com/', {}, '停車費 逾期未繳 信用卡卡號 結帳 訂單')), false, '停車費名義');
+  // 要你轉帳、給驗證碼或身分證字號的，不能說「不代表是詐騙」
+  for (const [label, fields] of [['驗證碼', { otp: true }], ['身分證字號', { idNumber: true }]]) {
+    const x = shop('https://my-small-shop.com/', { fields: { card: true, cvv: true, ...fields } });
+    assert.ok(x.page.creds.length, label);
+    assert.equal(isPlainShop(x), false, label);
+  }
+  const transfer = shop('https://my-small-shop.com/', {}, '小小手作店 結帳 購物車 訂單 信用卡卡號 請匯款至指定帳號 銀行代碼 812 帳號 28881234567890');
+  assert.ok(transfer.page.asks.some((k) => k !== '信用卡資料'), JSON.stringify(transfer.page.asks));
+  assert.equal(isPlainShop(transfer), false, '要轉帳');
+  // 攔右鍵、離開前詢問：很多正常商店也會做，不影響語氣；明顯困住人的行為就不行
+  const plus = (r) => isPlainShop({ ...v, reasons: [...v.reasons, r] });
+  assert.equal(plus({ layer: 'behavior', weight: 10, text: '攔右鍵' }), true);
+  assert.equal(plus({ layer: 'behavior', weight: 40, text: '困住上一頁' }), false);
   assert.equal(isPlainShop(assessPage({ title: '付款', bodyText: '付款 信用卡卡號', fields: { card: true } }, ctx, assessUrl('https://pay-center.net/', ctx))), false, '看不出是商店');
 });
 
@@ -127,6 +140,21 @@ test('整則訊息的結論：查不出來不能說安全', () => {
   for (const m of [unknown, say('媽我晚點回家')]) assert.ok(!/安全/.test(m.title + m.todo));
 });
 
+test('轉傳的提醒裡附這個工具自己的網址：不能把自己說成可疑網站，也不能被冒用', () => {
+  const ctx = buildContext();
+  const own = 'https://judylin0324.github.io/official-url-guard/';
+  const r = assessMessage(`收到奇怪的訊息，可以自己貼上來檢查：${own}`, ctx);
+  assert.equal(r.items.length, 0);
+  assert.match(messageVerdict(r).title, /官網守門員自己的網址/);
+  // 同一則訊息裡的其他網址照樣檢查
+  const mixed = assessMessage(`監理站罰單請繳 https://www.mvdis.gov.tw.pay-fine.top/login 檢查：${own}`, ctx);
+  assert.equal(mixed.overall, 'danger');
+  assert.equal(mixed.items.length, 1);
+  for (const fake of ['https://judylin0324.github.io/other/', 'https://judylin0324.github.io.evil.top/official-url-guard/', 'https://judylin0324.github.io@evil.top/official-url-guard/', 'https://judylin0325.github.io/official-url-guard/']) {
+    assert.equal(assessMessage(`請看 ${fake}`, ctx).items.length, 1, fake);
+  }
+});
+
 test('畫面文字不用一般人看不懂的詞', () => {
   const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
   const main = { 'web/template.html': read('web/template.html').split('<script>')[0], 'web/install.html': read('web/install.html') };
@@ -139,8 +167,13 @@ test('畫面文字不用一般人看不懂的詞', () => {
 test('下載檔：檔案直接在最外層、檔名只用英文、manifest 引用的檔案都在', () => {
   const { files } = buildZip();
   assert.equal(files[0], 'manifest.json');
+  // 給一般人的：全部包在一個資料夾裡，解壓縮後整個搬走；給商店的：manifest.json 要在最外層
+  const names = (buf) => { const out = []; for (let i = buf.indexOf('PK\x03\x04'); i >= 0 && out.length < 400; i = buf.indexOf('PK\x03\x04', i + 30)) out.push(buf.toString('latin1', i + 30, i + 30 + buf.readUInt16LE(i + 26))); return out; };
+  assert.equal(names(buildZip().data)[0], 'official-url-guard/manifest.json');
+  assert.ok(names(buildZip().data).filter((n) => /^[\w./-]+$/.test(n)).every((n) => n.startsWith('official-url-guard/')));
+  assert.equal(names(buildZip({ folder: '' }).data)[0], 'manifest.json');
   const m = JSON.parse(read('manifest.json'));
-  const need = [...m.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]), m.background.service_worker, m.action.default_popup, 'src/pages/welcome.html', 'src/pages/img/pin.png', ...Object.values(m.icons)];
+  const need = [...m.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]), m.background.service_worker, m.action.default_popup, 'src/pages/welcome.html', 'src/pages/img/pin.png', 'src/pages/img/pin-edge.png', ...Object.values(m.icons)];
   for (const f of need) assert.ok(files.includes(f), f);
 });
 

@@ -7,15 +7,17 @@
 ```
 使用者入口（在哪裡偵測）
   ├─ Chrome／Edge 擴充功能      manifest.json、src/background.js、src/content.js、src/pages/
-  │    └─ 訊息轉接層            src/adapters/message-sites.js（信箱、簡訊、通訊軟體網頁版，一個網站一筆設定）
+  │    ├─ 訊息轉接層            src/adapters/message-sites.js（信箱、簡訊、通訊軟體網頁版，一個網站一筆設定）
+  │    └─ 「被騙了怎麼辦」      src/content/rescue.js（擴充功能與手機網頁共用同一段文字）
   ├─ 手機檢查網頁（可安裝成 App）web/template.html、web/manifest.webmanifest、web/sw.js
+  ├─ 安裝說明頁                 web/install.html（截圖在 web/img/）
   ├─ Gmail 收件匣過濾            gmail/Code.gs（在使用者自己的 Google 帳號執行）
   └─ LINE 機器人                 line-bot/（Cloudflare Worker；唯一在雲端判斷的入口，訊息不保存）
         │  送入：網址、網頁訊號、訊息文字
         ▼
 判斷引擎（怎麼判斷；純計算，不碰瀏覽器 API，所有入口共用同一份）
   src/lib/checker.js   assessUrl（網址）、assessPage（網頁內容）、assessMessage（簡訊／Email）
-  src/lib/verdict.js   整則訊息的燈號（所有入口共用，不要另外計算）
+  src/lib/verdict.js   整則訊息的燈號與結論文字、一般小店的判斷（所有入口共用，不要另外計算）
   src/lib/domain.js、qr.js、image-hash.js、label-model-core.js
         ▲  載入：清單與參數
         │
@@ -32,7 +34,7 @@
   daily-feed.yml    每天：彙整涉詐清單、來源健檢（異常自動開 Issue）
   logo-hashes.yml   每週：重建 Logo 指紋
   weekly-eval.yml   每週：用真實詐騙資料量測命中率與誤判
-  pages.yml         發布手機網頁、官方清單、涉詐清單、Logo 指紋到 GitHub Pages
+  pages.yml         發布手機網頁、安裝說明、最新安裝檔、各種清單到 GitHub Pages
   line-bot.yml      程式變更、每日清單彙整完成後：重新部署 LINE 機器人
   line-reports.yml  每週：LINE 使用者的通報、誤判／漏判回報整理成 Issue
   release.yml       推版本標籤：打包擴充功能與 Gmail 指令碼
@@ -47,7 +49,8 @@
 5. **看實際目的地，不看畫面上的字。** 連結文字、按鈕、程式碼都可以造假或隱藏；判斷用的是真正的 `href`、程式裡的跳轉網址，以及瀏覽器實際要連線的網址（最後一道防線，藏多深都攔得到）。
 6. **訊息不能放在網址裡。** 網址（`?` 後面）會送到伺服器，也會出現在 Referer。手機網頁的分享由 `web/sw.js` 在手機上收下；其他程式帶入訊息用 `#text=`。改這裡要跑 `node test/web-share.mjs`。
 7. **故意寫壞的內容不能讓檢查停掉。** 解不開的編碼只略過那一個；Gmail 遇到判斷不了的信標成「請小心」，不當成沒問題。
-8. **會壞的地方要有人知道。** 清單來源異常自動開 Issue；訊息網站改版找不到訊息時，工具列視窗會顯示提示。
+8. **畫面文字寫給不懂電腦的人看。** 順序固定：這是什麼 → 現在該做什麼 → 一兩個理由，其他收起來。「查不到」不等於「安全」。用詞規則在 [TECHNICAL.md](TECHNICAL.md)，`test/verdict.test.mjs` 會檢查。
+9. **會壞的地方要有人知道。** 清單來源異常自動開 Issue；訊息網站改版找不到訊息時，工具列視窗會顯示提示。
 
 ## 一次判斷的資料流（擴充功能）
 
@@ -107,7 +110,7 @@ feed/blocklist.txt ──發布──▶ https://judylin0324.github.io/official-
 ## 尚未完成（依優先順序）
 
 1. LINE 機器人已完成，等待部署：需要申請 LINE 官方帳號與 Cloudflare 帳號，執行 `line-bot/setup.cmd`（見 `line-bot/README.md`）。部署後要在真實的 LINE 上確認卡片版面。
-2. 上架 Chrome 線上應用程式商店、Edge 外掛商店；Firefox 版（含 Android）。
+2. 上架 Chrome 線上應用程式商店、Edge 外掛商店（文案與步驟已備妥，見 [STORE.md](STORE.md)）；上架後使用者按一下就能安裝，也會自動更新。Firefox 版（含 Android）。
 3. 程式重整：`checker.js`、`content.js`、`background.js` 依職責拆檔；判斷規則裡的詞彙表資料化並線上更新。
 4. 23 個機構還沒有 Logo 指紋（2026/11/12 在台灣補跑後 422／446 個有指紋，11/29 每週更新後 423 個）：多半是網站要求通過驗證畫面或連不上（中國信託、王道銀行、拓元售票等）。
 5. 裝置端 AI 尚未在真正內建模型的 Chrome 上驗證。

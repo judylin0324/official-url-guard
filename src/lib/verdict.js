@@ -13,13 +13,16 @@ const SAFE_LEVELS = new Set(['official', 'gov', 'trusted', 'skip', 'invalid']);
 /**
  * 一般小店的結帳頁：只因為「要刷卡、又不在名單裡」才亮黃燈，沒有冒充誰，也沒有其他嚴重線索。
  * 這種網站很多，畫面上不能講得像詐騙，不然使用者很快就會對警告麻木。
+ * 只有「要刷卡」的才算：要你轉帳、給驗證碼或身分證字號的，不能說「不代表是詐騙」。
  * 除了「要你提供卡號，但我們不認識」這一條，其他都只能是小線索（15 分以下）；
  * 剛申請的網址、可疑的結尾、偷傳資料、藏字這些都不算小線索。
  */
 export function isPlainShop(v) {
   if (!v || v.level !== 'caution' || v.impersonating || !v.page || !v.page.shop || !(v.page.asks || []).length) return false;
+  if (v.page.asks.some((x) => x !== '信用卡資料') || (v.page.creds || []).some((x) => x !== '密碼')) return false;
   const strong = (v.reasons || []).filter((r) => r.weight > 0);
-  if (strong.some((r) => ['flow', 'behavior', 'visual', 'chain'].includes(r.layer))) return false;
+  // 網頁行為只有 10 分以下的（攔右鍵、離開前詢問）很多正常商店也會做
+  if (strong.some((r) => ['flow', 'visual', 'chain'].includes(r.layer) || (r.layer === 'behavior' && r.weight > 10))) return false;
   return strong.filter((r) => r.weight > 15).every((r) => r.layer === 'content' && r.weight === 35);
 }
 
@@ -50,7 +53,8 @@ export function overallVerdict(items, notes, sender, severe = false) {
 export function messageVerdict(r) {
   if (r.overall === 'danger') return { level: 'danger', icon: '✕', title: '這則訊息很可能是詐騙', todo: '不要點連結、不要回覆，也不要打訊息裡的電話。' };
   if (r.overall === 'caution' || r.overall === 'platform') return { level: 'caution', icon: '!', title: '這則訊息有可疑的地方，先不要照做', todo: '想確認的話，自己上官方網站查，或打 165 問。' };
-  if (r.noUrl) return { level: 'unknown', icon: '?', title: '訊息裡沒有網址，看不出真假', todo: '要你轉帳、給驗證碼、加 LINE 或打電話的，先打 165 確認。' };
+  if (r.noUrl && r.ownUrl) return { level: 'unknown', icon: '–', title: '裡面只有官網守門員自己的網址', todo: '那是檢查訊息用的網頁，可以打開。要檢查別的訊息，請把那則訊息貼上來。' };
+  if (r.noUrl) return { level: 'unknown', icon: '?', title: '訊息裡沒有網址，看不出真假，先不要照做', todo: '說是你的家人朋友，就打你原本存的電話問他本人，不要打訊息裡的新號碼。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
   if (r.items.length && r.items.every((v) => ['official', 'gov'].includes(v.level))) return { level: 'official', icon: '✓', title: '裡面的連結是官方網站', todo: '網址沒問題。訊息說的事，還是自己到官網查一次比較保險。' };
   return { level: 'unknown', icon: '?', title: '查不出來，先不要點', todo: '我們不認識裡面的網站，不能確定是真是假。先問傳給你的人（用你原本就有的電話）。要你付錢、填身分證或帳號的，先打 165。' };
 }

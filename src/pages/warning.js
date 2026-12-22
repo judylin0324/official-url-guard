@@ -31,10 +31,24 @@ async function init() {
   $('rescue').replaceChildren(rescueNode() || '');
   $('reportNote').textContent = REPORT_NOTE;
   $('feedbackNote').textContent = FEEDBACK_NOTE;
+  // 這一頁是之前留下來的：網站後來已經不擋了（例如你在工具列按了「不要再擋」），不要還寫「很可能是詐騙」
+  if (v.level !== 'danger') {
+    const ok = ['official', 'gov', 'trusted'].includes(v.level);
+    document.title = '這個網站剛才被擋下來';
+    $('title').textContent = '這個網站剛才被擋下來';
+    $('lead').textContent = ok ? '現在已經可以打開了。' : '現在沒有查到它是詐騙，也不在你要擋的名單裡。不確定的話，還是先離開。';
+    for (const id of ['reportBox', 'rescue', 'why', 'imp']) $(id).hidden = true;
+    $('proceedBox').replaceWith(h('button', { class: ok ? 'btn green' : 'linkbtn', text: '打開這個網站', onclick: () => location.replace(v.url) }));
+    $('leave').addEventListener('click', () => send({ type: 'leave' }));
+    return;
+  }
   // 使用者自己設定要擋的網站：不要說它是詐騙，並且給一個改回來的按鈕
   if (v.userBlocked) {
     $('title').textContent = '你設定過要擋住這個網站';
-    $('lead').textContent = '所以我們先不打開它。';
+    document.title = '你設定過要擋住這個網站';
+    $('lead').textContent = '所以我們先不打開它。這不代表它是詐騙。';
+    $('whyTitle').textContent = '為什麼打不開？';
+    document.querySelector('main').classList.add('mine');
     $('reportBox').hidden = true;
     $('rescue').hidden = true;
     $('proceedBox').replaceWith(h('button', {
@@ -66,7 +80,7 @@ async function init() {
   });
   $('ack').addEventListener('change', (e) => { $('proceed').disabled = !e.target.checked; $('trust').disabled = !e.target.checked; });
   // Google 表單、短網址這類很多人共用的網站，不能整個不檢查，只提供「這次先進去」
-  if (v.shared || v.match) $('trust').hidden = true;
+  if (v.noTrust || v.match) $('trust').hidden = true;
   $('trust').addEventListener('click', async () => {
     const r = await send({ type: 'trustDomain', domain: v.registrable || v.host, url: v.url });
     if (r && r.shared) { toast('這個網站上有很多不同的人做的網頁，不能整個都不檢查。請改按「這次先進去」。'); return; }

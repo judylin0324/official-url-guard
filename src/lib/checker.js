@@ -3,6 +3,7 @@
 //   assessPage() 再看網頁內容 → 「頁面自稱是某機構、要你付錢或輸入密碼，但網址不是那個機構的」
 // 不依賴瀏覽器 API，可以在 Node.js 直接測試。
 
+import { PROJECT } from '../data/project.js';
 import {
   parseHost, findDomainInSet, toUnicodeLabel, toUnicodeHost, skeleton, hasMixedScripts, editDistance, isPrivateHost,
   isIp,
@@ -1697,6 +1698,11 @@ function findSender(text, given) {
   return m ? { name: line[1].replace(/<.*?>/g, '').trim(), address: `${m[1]}@${m[2]}`.toLowerCase() } : null;
 }
 
+/** 這個工具自己的網頁 */
+function isOwnPage(url) {
+  try { const u = new URL(url); return !u.username && !u.port && `${u.protocol}//${u.host}${u.pathname}/`.startsWith(PROJECT.pages); } catch { return false; }
+}
+
 /**
  * 判斷一則簡訊、LINE 訊息或 Email：訊息「自稱是誰」和連結（與寄件人）的「實際網域」是否一致，以及要你在連結裡做什麼。
  * @param {string} text 訊息全文
@@ -1771,7 +1777,9 @@ export function assessMessage(text, ctx, options = {}) {
     sender = { ...sender, domain, level: sv.level, free, problem };
   }
 
-  const urls = [...new Set([...extractUrls(clean), ...(options.links || []).filter((h) => /^https?:\/\//i.test(h))])].slice(0, 80);
+  // 家人轉傳的提醒裡會附這個工具自己的網址：不能把自己說成可疑網站（要整個網址前段完全相同才算）
+  const found = [...new Set([...extractUrls(clean), ...(options.links || []).filter((h) => /^https?:\/\//i.test(h))])];
+  const urls = found.filter((u) => !isOwnPage(u)).slice(0, 80);
   const disguised = hasDisguisedDot(clean);
   const all = urls.map((u) => {
     const v = assessUrl(u, ctx);
@@ -1861,7 +1869,7 @@ export function assessMessage(text, ctx, options = {}) {
   if (obfuscated) notes.unshift(`寄件人或內文把「${claim.display}」拆開寫（${obfuscated}），這是詐騙信躲過濾的手法。`);
   if (sender && sender.problem) notes.unshift(sender.problem);
   return {
-    items, noUrl: !urls.length, messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender,
+    items, noUrl: !urls.length, ownUrl: urls.length < found.length, messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender,
     // 「政府發錢」＋操作 ATM、付手續費、交驗證碼：沒有連結也一定是詐騙
     overall: overallVerdict(items, notes, sender, payout.severe), severe: Boolean(payout.severe), worst: worstItem(items),
     handout: handout ? { label: handout.label, scope: handout.scope, place: handout.place, ...guide } : null,
