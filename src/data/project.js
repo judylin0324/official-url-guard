@@ -6,8 +6,8 @@ export const PROJECT = {
 };
 
 const LEVEL_TEXT = {
-  official: '官方網站', gov: '政府／學術網域', trusted: '使用者信任', platform: '官方平台上的使用者內容',
-  unknown: '不在官方清單', caution: '可疑', danger: '高度疑似詐騙', skip: '略過', invalid: '無效網址',
+  official: '官方網站', gov: '政府或學校網站', trusted: '使用者設定不檢查', platform: '誰都能做的頁面（不是官方網頁）',
+  unknown: '不認識的網站', caution: '有可疑的地方', danger: '很可能是詐騙', skip: '略過', invalid: '無效網址',
 };
 
 /** 回報內容會公開，所以只保留網址的「網站＋路徑」，查詢參數（常含 email、登入代碼）一律拿掉 */

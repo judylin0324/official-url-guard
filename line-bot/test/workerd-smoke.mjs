@@ -70,7 +70,7 @@ try {
   check('簽章錯誤回 401', (await post([], 'wrong')) === 401);
   const scam = await say({ type: 'text', text: '【監理服務網】您有罰鍰逾期未繳，請於今日內至 https://mvdis-gov-tw.cc/pay 繳納' });
   const flex = scam.msgs && scam.msgs.find((m) => m.type === 'flex');
-  check('假監理站簡訊回覆危險卡片', scam.status === 200 && flex && /高度疑似詐騙/.test(flex.altText), JSON.stringify(scam.msgs || log.slice(-800)).slice(0, 300));
+  check('假監理站簡訊回覆危險卡片', scam.status === 200 && flex && /很可能是詐騙/.test(flex.altText), JSON.stringify(scam.msgs || log.slice(-800)).slice(0, 300));
 
   const data = JSON.stringify(flex || {}).match(/"data":"(a=rep&k=scam[^"]+)"/);
   const n = replies.length;

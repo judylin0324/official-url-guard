@@ -1,4 +1,4 @@
-// 裝置端 AI 判讀的規則（AI 本身在 Chrome 裡執行；這裡測「怎麼使用 AI 的回答」）
+// 電腦裡的 AI的規則（AI 本身在 Chrome 裡執行；這裡測「怎麼使用 AI 的回答」）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildContext, assessUrl, assessPage, aiGrounded } from '../src/lib/checker.js';
@@ -19,7 +19,7 @@ test('關鍵字看不出自稱誰的網銀登入頁：AI 判讀為兆豐銀行 �
   assert.notEqual(before.level, 'danger');
   const v = page('https://secure-member-login.com/', { ...login, ai: { org: 'MEGA ICBC', official: '兆豐國際商業銀行', isGov: false } });
   assert.equal(v.level, 'danger');
-  assert.match(v.reasons[0].text, /裝置端 AI 判讀.*MEGA ICBC.*兆豐/);
+  assert.match(v.reasons[0].text, /電腦裡的 AI.*MEGA ICBC.*兆豐/);
   assert.equal(v.impersonating.domain, 'megabank.com.tw');
   assert.equal(v.page.ai.matched, '兆豐國際商業銀行');
 });
@@ -36,5 +36,5 @@ test('AI 判讀為政府機關（不在官方清單的機關名稱）', () => {
   const v = page('https://fee-pay-center.net/', { title: '繳費中心', bodyText: '新北交通局通知：您有一筆費用未繳，請輸入卡號', fields: { card: true },
     ai: { org: '新北交通局', official: '新北市政府交通局', isGov: true } });
   assert.equal(v.level, 'danger');
-  assert.ok(v.reasons.some((r) => /裝置端 AI 判讀/.test(r.text)));
+  assert.ok(v.reasons.some((r) => /電腦裡的 AI/.test(r.text)));
 });

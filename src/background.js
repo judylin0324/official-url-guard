@@ -1,4 +1,5 @@
 // 背景服務：攔截高風險網址、更新工具列徽章、處理通報與清單更新
+import { isPlainShop } from './lib/verdict.js';
 import { buildContext, assessUrl, assessPage, assessMessage, sharedKey } from './lib/checker.js';
 import { setHandouts, lookupHandouts } from './lib/handout.js';
 import { HANDOUTS } from './data/handouts.js';
@@ -254,13 +255,13 @@ async function lookupDomainAge(url) {
 
 // ───────── 徽章 ─────────
 const BADGE = {
-  official: { text: '✓', color: '#1a7f37', label: '官方網站' },
-  gov: { text: '✓', color: '#1a7f37', label: '政府／學術網域' },
-  trusted: { text: '✓', color: '#1a7f37', label: '你信任的網站' },
-  platform: { text: '!', color: '#b45309', label: '官方平台上的使用者內容' },
-  caution: { text: '!', color: '#d97706', label: '有可疑特徵' },
-  danger: { text: '✕', color: '#cf222e', label: '高度疑似詐騙' },
-  unknown: { text: '', color: '#6e7781', label: '不在官方清單' },
+  official: { text: '✓', color: '#1a7f37', label: '這是官方網站' },
+  gov: { text: '✓', color: '#1a7f37', label: '這是政府或學校的網站' },
+  trusted: { text: '–', color: '#6e7781', label: '你設定過不要檢查這個網站' },
+  platform: { text: '!', color: '#b45309', label: '這一頁誰都能做，不是官方網頁' },
+  caution: { text: '!', color: '#d97706', label: '小心，有可疑的地方' },
+  danger: { text: '✕', color: '#cf222e', label: '這很可能是詐騙網站' },
+  unknown: { text: '', color: '#6e7781', label: '我們不認識這個網站（不代表有問題，也不代表安全）' },
 };
 
 async function setBadge(tabId, verdict) {
@@ -837,11 +838,28 @@ async function updateHandouts() {
   }
 }
 
+// ───────── 新版本提醒 ─────────
+// 還沒上架商店的擴充功能不會自己更新，所以每天看一次專案網站上的版本號（只下載一個公開檔案）。
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => String(v).split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+async function checkVersion() {
+  if (chrome.runtime.getManifest().update_url) return null; // 從商店安裝的會自動更新
+  try {
+    const { version } = JSON.parse(await fetchText(PROJECT.pages + 'version.json', 15000));
+    if (!/^\d{1,4}(\.\d{1,4}){1,3}$/.test(version)) return null;
+    await chrome.storage.local.set({ latestVersion: { version, at: Date.now() } });
+    return version;
+  } catch { return null; } // 查不到就下次再查
+}
+
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name === 'allowExpired') { await syncBlockRules().catch(() => {}); return; }
   if (a.name !== 'update165') return;
   const st = await getState();
-  if (st.settings.autoUpdateLists) update165();
+  if (st.settings.autoUpdateLists) { update165(); checkVersion(); }
 });
 
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -849,12 +867,13 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}) } });
   chrome.alarms.create('update165', { periodInMinutes: 24 * 60, delayInMinutes: 1 });
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'check-link', title: '用官網守門員檢查這個連結（不開啟）', contexts: ['link'] });
-    chrome.contextMenus.create({ id: 'check-selection', title: '用官網守門員檢查選取的訊息或網址', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'check-link', title: '這個連結是詐騙嗎？先檢查，不打開', contexts: ['link'] });
+    chrome.contextMenus.create({ id: 'check-selection', title: '選取的這段訊息是詐騙嗎？', contexts: ['selection'] });
   });
   await syncBlockRules().catch(() => {});
   if (details.reason === 'install') {
-    chrome.runtime.openOptionsPage();
+    // 裝好之後第一眼：告訴人「已經在保護你了，不用再設定」
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/welcome.html?new=1') });
     const st = await getState();
     if (st.settings.autoUpdateLists) update165().catch(() => {});
   }
@@ -870,8 +889,29 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
   // 選取的訊息放在瀏覽器關閉就清除的暫存區，不放在網址裡（網址會留在瀏覽紀錄）
   if (!link) await chrome.storage.session.set({ checkText: raw.slice(0, 8000) });
   const url = chrome.runtime.getURL('src/pages/check.html') + (link ? `?q=${encodeURIComponent(raw.slice(0, 4000))}` : '?selection=1');
-  chrome.windows.create({ url, type: 'popup', width: 440, height: 680 });
+  chrome.windows.create({ url, type: 'popup', width: 520, height: 720 });
 });
+
+/**
+ * 離開危險的網站：先試「上一頁」。詐騙頁會塞好幾筆瀏覽紀錄，按上一頁還是在同一個網站，
+ * 這時改開空白分頁，使用者按一次就要離開得了。
+ */
+async function leaveSite(tabId) {
+  const blank = () => chrome.tabs.update(tabId, { url: 'chrome://newtab/' });
+  const siteOf = (t) => {
+    let u = t.url || '';
+    if (u.startsWith(chrome.runtime.getURL(''))) u = (u.match(/[?&]url=(.*)$/) || [])[1] || '';
+    try { return new URL(/^https?%3A/i.test(u) ? decodeURIComponent(u) : u).hostname; } catch { return ''; }
+  };
+  const before = siteOf(await chrome.tabs.get(tabId));
+  try {
+    await chrome.tabs.goBack(tabId);
+    await new Promise((r) => setTimeout(r, 700));
+    const now = await chrome.tabs.get(tabId);
+    if (before && siteOf(now) === before) await blank();
+  } catch { await blank(); } // 沒有上一頁
+  return { ok: true };
+}
 
 // ───────── 統計 ─────────
 async function countBlocked(kind) {
@@ -963,6 +1003,7 @@ async function handle(msg, sender) {
         msg.signals.frames = await framesFor(tabId);
       }
       const verdict = assessPage(msg.signals, st.ctx, base);
+      verdict.plainShop = isPlainShop(verdict);
       if (tabId != null) {
         const prev = await getVerdict(tabId);
         if (!prev || prev.url !== verdict.url || RANK[verdict.level] >= RANK[prev.level]) {
@@ -971,10 +1012,13 @@ async function handle(msg, sender) {
         }
       }
       const { dismissed = {}, submitOk = {} } = await chrome.storage.session.get(['dismissed', 'submitOk']);
+      // 使用者說過「我認得這家店」：不再提醒；一旦出現別的可疑線索，照樣警告
+      const { knownShops = [] } = await chrome.storage.local.get('knownShops');
+      const known = (verdict.plainShop || verdict.level === 'unknown') && knownShops.includes(verdict.host);
       // 要錢或要密碼、卻找不到自稱機構：可以請裝置端 AI 再讀一次
       const aiEligible = Boolean(st.settings.aiAssist !== false && !msg.signals.ai && verdict.page && (verdict.page.asks.length || verdict.page.creds.length)
         && !verdict.page.claim && !verdict.impersonating && verdict.level !== 'danger' && (await aiAvailability()) === 'available');
-      return { verdict, settings: st.settings, allowed: await isAllowed(verdict.host), dismissed: Boolean(dismissed[verdict.host]), submitOk: Boolean(submitOk[verdict.host]), aiEligible };
+      return { verdict, settings: st.settings, allowed: await isAllowed(verdict.host), dismissed: known || Boolean(dismissed[verdict.host]), submitOk: known || Boolean(submitOk[verdict.host]), aiEligible };
     }
 
     case 'scanLinks': {
@@ -1047,6 +1091,14 @@ async function handle(msg, sender) {
       return { ok: true };
     }
 
+    case 'knownShop': {
+      const { knownShops = [] } = await chrome.storage.local.get('knownShops');
+      const host = String(msg.host || '').toLowerCase();
+      if (!host || (sender.tab && new URL(sender.tab.url).hostname !== host)) return { ok: false };
+      await chrome.storage.local.set({ knownShops: [...new Set([...knownShops, host])].slice(-500) });
+      return { ok: true };
+    }
+
     case 'trustDomain':
     case 'blockDomain': {
       // Google 表單、短網址、架站平台上的頁面：信任整個網域等於放行上面所有的詐騙表單
@@ -1064,11 +1116,22 @@ async function handle(msg, sender) {
       return { ok: true, domain: d };
     }
 
-    case 'leave': {
-      // 離開危險頁：能上一頁就上一頁，否則開新分頁
-      if (tabId == null) return { ok: false };
-      try { await chrome.tabs.goBack(tabId); } catch { await chrome.tabs.update(tabId, { url: 'chrome://newtab/' }); }
+    case 'untrustDomain':
+    case 'unblockDomain': {
+      // 改回要檢查／不再擋：把涵蓋這個網站的那幾筆都拿掉（清單裡可能是上層網域）
+      const key = msg.type === 'untrustDomain' ? 'userTrusted' : 'userBlocked';
+      const host = normalizeDomain(msg.host);
+      if (!host) return { ok: false };
+      const data = await chrome.storage.local.get(key);
+      const kept = (data[key] || []).filter((d) => host !== d && !host.endsWith('.' + d));
+      await chrome.storage.local.set({ [key]: kept });
+      await syncBlockRules();
       return { ok: true };
+    }
+
+    case 'leave': {
+      if (tabId == null) return { ok: false };
+      return leaveSite(tabId);
     }
 
     case 'prepareReport':
@@ -1118,8 +1181,12 @@ async function handle(msg, sender) {
       return update165();
 
     case 'status': {
-      const { stats = { url: 0, page: 0 } } = await chrome.storage.local.get('stats');
+      const { stats = { url: 0, page: 0 }, latestVersion } = await chrome.storage.local.get(['stats', 'latestVersion']);
+      const { version } = chrome.runtime.getManifest();
       return {
+        version,
+        // 下載網址固定用專案網站，不採用遠端檔案裡的網址
+        update: latestVersion && newer(latestVersion.version, version) ? { version: latestVersion.version, page: `${PROJECT.pages}install.html#update` } : null,
         officialCount: st.ctx.officialCount,
         siteCount: OFFICIAL_SITES.length,
         blocklistCount: st.ctx.blocklist.size,
@@ -1146,4 +1213,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // 給自動化測試用
-globalThis.__oug = { assess, getState, updateHandouts, frameForms, buildReportText, syncBlockRules, update165, domainAge, updateLogos, resetAi: () => { aiBase = null; aiCache.clear(); aiStatusCache = { at: 0, value: null }; } };
+globalThis.__oug = { checkVersion, leaveSite, assess, getState, updateHandouts, frameForms, buildReportText, syncBlockRules, update165, domainAge, updateLogos, resetAi: () => { aiBase = null; aiCache.clear(); aiStatusCache = { at: 0, value: null }; } };

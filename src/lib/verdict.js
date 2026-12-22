@@ -10,6 +10,19 @@
 export const LEVEL_RANK = { danger: 3, caution: 2, platform: 1 };
 const SAFE_LEVELS = new Set(['official', 'gov', 'trusted', 'skip', 'invalid']);
 
+/**
+ * 一般小店的結帳頁：只因為「要刷卡、又不在名單裡」才亮黃燈，沒有冒充誰，也沒有其他嚴重線索。
+ * 這種網站很多，畫面上不能講得像詐騙，不然使用者很快就會對警告麻木。
+ * 除了「要你提供卡號，但我們不認識」這一條，其他都只能是小線索（15 分以下）；
+ * 剛申請的網址、可疑的結尾、偷傳資料、藏字這些都不算小線索。
+ */
+export function isPlainShop(v) {
+  if (!v || v.level !== 'caution' || v.impersonating || !v.page || !v.page.shop || !(v.page.asks || []).length) return false;
+  const strong = (v.reasons || []).filter((r) => r.weight > 0);
+  if (strong.some((r) => ['flow', 'behavior', 'visual', 'chain'].includes(r.layer))) return false;
+  return strong.filter((r) => r.weight > 15).every((r) => r.layer === 'content' && r.weight === 35);
+}
+
 /** 最需要注意的連結（先看燈號，再看分數）；官方、政府、已信任的網站不算 */
 export function worstItem(items) {
   return [...(items || [])]
@@ -31,4 +44,13 @@ export function overallVerdict(items, notes, sender, severe = false) {
   if (rank >= LEVEL_RANK.caution) return worst.level;
   if ((notes && notes.length) || (sender && sender.problem)) return 'caution';
   return rank ? worst.level : null;
+}
+
+/** 整則訊息的結論：給不懂電腦的人看的一句話，加上現在該做什麼（擴充功能和手機網頁共用） */
+export function messageVerdict(r) {
+  if (r.overall === 'danger') return { level: 'danger', icon: '✕', title: '這則訊息很可能是詐騙', todo: '不要點連結、不要回覆，也不要打訊息裡的電話。' };
+  if (r.overall === 'caution' || r.overall === 'platform') return { level: 'caution', icon: '!', title: '這則訊息有可疑的地方，先不要照做', todo: '想確認的話，自己上官方網站查，或打 165 問。' };
+  if (r.noUrl) return { level: 'unknown', icon: '?', title: '訊息裡沒有網址，看不出真假', todo: '要你轉帳、給驗證碼、加 LINE 或打電話的，先打 165 確認。' };
+  if (r.items.length && r.items.every((v) => ['official', 'gov'].includes(v.level))) return { level: 'official', icon: '✓', title: '裡面的連結是官方網站', todo: '網址沒問題。訊息說的事，還是自己到官網查一次比較保險。' };
+  return { level: 'unknown', icon: '?', title: '查不出來，先不要點', todo: '我們不認識裡面的網站，不能確定是真是假。先問傳給你的人（用你原本就有的電話）。要你付錢、填身分證或帳號的，先打 165。' };
 }

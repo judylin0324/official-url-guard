@@ -11,13 +11,15 @@ import { ENGINE_FILES, bundleEngine } from './build-engine.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 
-const engine = `window.OUG = (() => {\n${bundleEngine([...ENGINE_FILES, 'src/lib/blocklist.js', 'src/lib/remote-handouts.js'])}\nreturn { buildContext, assessUrl, assessMessage, OFFICIAL_SITES, issueUrl, PROJECT, handoutRows, lookupHandouts, setHandouts, validateHandouts, HANDOUTS, parseDomainList, sanitizeDomains, LEVEL_RANK, WEB_VERSION: ${JSON.stringify(JSON.parse(read('manifest.json')).version)} };\n})();`;
+const engine = `window.OUG = (() => {\n${bundleEngine([...ENGINE_FILES, 'src/lib/blocklist.js', 'src/lib/remote-handouts.js'])}\nreturn { buildContext, assessUrl, assessMessage, OFFICIAL_SITES, issueUrl, PROJECT, handoutRows, lookupHandouts, setHandouts, validateHandouts, HANDOUTS, parseDomainList, sanitizeDomains, LEVEL_RANK, messageVerdict, WEB_VERSION: ${JSON.stringify(JSON.parse(read('manifest.json')).version)} };\n})();`;
 // 「看不到的連結」工具（一般指令碼，會設定 globalThis.OUG_hiddenLinks）
 const hidden = read('src/content/hidden-links.js');
+// 「已經填了資料或付了錢怎麼辦」（globalThis.OUG_rescue）
+const rescue = read('src/content/rescue.js');
 
 const template = read('web/template.html');
 if (!template.includes('/*ENGINE*/')) throw new Error('template 缺少 /*ENGINE*/');
-const fragment = template.replace('/*ENGINE*/', () => `${engine}\n${hidden}`);
+const fragment = template.replace('/*ENGINE*/', () => `${engine}\n${hidden}\n${rescue}`);
 writeFileSync(path.join(root, 'web/artifact.html'), fragment);
 writeFileSync(path.join(root, 'web/index.html'),
   `<!doctype html>\n<html lang="zh-Hant-TW">\n<head>\n<meta charset="utf-8">\n<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<link rel="manifest" href="manifest.webmanifest">\n<meta name="theme-color" content="#0c4a6e">\n<link rel="apple-touch-icon" href="app-icon-192.png">\n</head>\n<body>\n${fragment}\n</body>\n</html>\n`);

@@ -1,6 +1,7 @@
-import { renderVerdict, h, send, ageLabel, handoutList, channelsNode } from './ui.js';
+import { renderVerdict, messageNodes, rescueNode, h, send, ageLabel, handoutList, reportSite, REPORT_NOTE, FEEDBACK_NOTE, levelInfo } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
+const say = (text) => { $('srStatus').textContent = text; }; // 給報讀軟體念的一句話
 
 async function currentTab() {
   // ?tabId= 讓自動化測試能指定要顯示哪個分頁
@@ -10,60 +11,99 @@ async function currentTab() {
   return tab;
 }
 
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); } catch { /* 忽略 */ }
-}
-
+/** 主要按鈕：只有真的有危險時才出現，一般網站不放任何嚇人的按鈕 */
 function actionButtons(v, tab) {
   const box = $('actions');
   box.replaceChildren();
-  if (!v || !v.host || ['skip', 'invalid'].includes(v.level)) return;
-  const domain = v.registrable || v.host;
-  if (['danger', 'caution', 'platform', 'unknown'].includes(v.level)) {
+  $('rescue').replaceChildren();
+  if (!v || !v.host) return;
+  if (v.level === 'trusted') {
     box.append(h('button', {
-      class: 'btn red', text: '一鍵通報詐騙',
-      onclick: async () => {
-        // 從工具列通報：順便把目前的網頁截圖存證（警告頁不截）
-        const onPage = tab && v.url === tab.url;
-        const r = await send({ type: 'prepareReport', url: v.url, title: tab && tab.title, tabId: tab && tab.id, capture: onPage });
-        if (r) await copy(r.text);
-        window.close();
-      },
+      class: 'btn', text: '改回要檢查這個網站',
+      onclick: async () => { await send({ type: 'untrustDomain', host: v.host }); if (tab) chrome.tabs.reload(tab.id); window.close(); },
     }));
+    return;
   }
-  if (['danger', 'caution', 'platform', 'unknown'].includes(v.level) && v.registrable) {
+  if (v.level === 'danger') {
+    // 放在結論正下方：這個視窗不高，放在最後面要捲動才看得到
+    const leave = h('button', { class: 'btn primary leave', text: '離開這個網站', onclick: async () => { await send({ type: 'leave', tabId: tab && tab.id }); window.close(); } });
+    const todo = $('current').querySelector('.todo');
+    if (todo) todo.after(leave); else box.append(leave);
+    if (v.userBlocked) {
+      box.append(h('button', { class: 'btn', text: '不要再擋這個網站', onclick: async () => { await send({ type: 'unblockDomain', host: v.host }); window.close(); } }));
+      return;
+    }
+    box.append(reportButton(v, tab), h('p', { class: 'small-note', text: REPORT_NOTE }));
+  }
+  if (['danger', 'caution'].includes(v.level) && !v.plainShop) $('rescue').replaceChildren(rescueNode());
+}
+
+function reportButton(v, tab, cls = 'btn red') {
+  return h('button', {
+    class: cls, text: '通報這個網站',
+    onclick: async () => {
+      // 從工具列通報：順便把目前的網頁截圖存證（警告頁不截）
+      const onPage = tab && v.url === tab.url;
+      await reportSite(v, { title: tab && tab.title, tabId: tab && tab.id, capture: onPage });
+      window.close();
+    },
+  });
+}
+
+/** 比較少用、會改變設定的功能：收在「更多」裡，按了會先說明後果 */
+function moreMenu(v, tab) {
+  const box = $('moreBox');
+  box.replaceChildren();
+  if (!v || !v.host || ['skip', 'invalid', 'trusted'].includes(v.level) || v.userBlocked) return;
+  const domain = v.registrable || v.host;
+  const items = [];
+  const item = (node, note) => { const d = h('div', { class: 'item' }, [node, note ? h('p', { text: note }) : null]); items.push(d); return d; };
+  const withConfirm = (label, note, question, yes, act) => {
+    const d = item(h('button', {
+      class: 'linkbtn', text: label,
+      onclick: () => {
+        if (d.querySelector('.confirm')) return;
+        d.append(h('div', { class: 'confirm' }, [
+          h('p', { text: question }),
+          h('div', { class: 'btns' }, [
+            h('button', { class: 'btn small', text: yes, onclick: act }),
+            h('button', { class: 'btn small', text: '取消', onclick: (e) => e.target.closest('.confirm').remove() }),
+          ]),
+        ]));
+      },
+    }), note);
+  };
+  const doubtful = ['unknown', 'caution', 'platform', 'danger'].includes(v.level);
+  if (doubtful && v.registrable) {
     const btn = h('button', {
-      class: 'btn small', text: '註冊多久？', title: `查詢 ${v.registrable} 的註冊日期（只把網域名稱送到 rdap.org）`,
+      class: 'linkbtn', id: 'ageBtn', text: '這個網站開多久了？',
       onclick: async () => {
         btn.disabled = true;
         btn.textContent = '查詢中…';
         const r = await send({ type: 'domainAge', url: v.url });
-        const line = h('div', { class: 'age-line' + (r && r.days != null && r.days <= 90 ? ' new' : ''), text: `${v.registrable}：${ageLabel(r)}` });
-        $('current').append(line);
-        btn.remove();
+        btn.replaceWith(h('div', { class: 'age-line' + (r && r.days != null && r.days <= 90 ? ' new' : ''), text: `${v.registrable}：${ageLabel(r)}` }));
       },
     });
-    box.append(btn);
+    item(btn, '詐騙網站常常才開幾天。只會把網址的名稱送去查，不會送出你的資料。');
   }
+  if (['unknown', 'caution', 'platform'].includes(v.level)) item(reportButton(v, tab, 'linkbtn'), `確定它是詐騙才按。${REPORT_NOTE}`);
   if (['unknown', 'caution'].includes(v.level) && !v.shared) {
-    box.append(h('button', {
-      class: 'btn small', text: '信任此網站',
-      title: `把 ${domain} 加入自訂信任清單`,
-      onclick: async () => { await send({ type: 'trustDomain', domain, url: v.url }); refresh(); },
-    }));
-  }
-  if (['danger', 'caution', 'platform'].includes(v.level)) {
-    box.append(h('button', { class: 'btn small', text: '回報誤判', title: '這是正常網站，卻被警告', onclick: () => { send({ type: 'openIssue', kind: 'false-positive', url: v.url }); window.close(); } }));
-  } else if (['unknown', 'official', 'gov'].includes(v.level)) {
-    box.append(h('button', { class: 'btn small', text: '回報漏判', title: '這是詐騙網站，卻沒有被警告', onclick: () => { send({ type: 'openIssue', kind: 'missed-scam', url: v.url }); window.close(); } }));
+    withConfirm('以後不再檢查這個網站', '你很確定它沒問題，不想再看到提醒時才用。',
+      `之後在 ${domain} 上面，就算出現假的付款頁，也不會警告你。確定嗎？`, '確定，不再檢查',
+      async () => { await send({ type: 'trustDomain', domain, url: v.url }); refresh(); });
   }
   if (['unknown', 'caution', 'platform'].includes(v.level)) {
-    box.append(h('button', {
-      class: 'btn small', text: '封鎖此網站',
-      title: `把 ${domain} 加入自訂封鎖清單`,
-      onclick: async () => { await send({ type: 'blockDomain', domain }); if (tab) chrome.tabs.reload(tab.id); window.close(); },
-    }));
+    withConfirm('以後都擋住這個網站', null, `之後打開 ${domain} 都會先被擋下來。要改回來，再按這個盾牌圖示就可以。`, '確定，擋住它',
+      async () => { await send({ type: 'blockDomain', domain }); if (tab) chrome.tabs.reload(tab.id); window.close(); });
   }
+  const wrong = ['danger', 'caution', 'platform'].includes(v.level);
+  if (!['skip', 'official', 'gov'].includes(v.level)) {
+    item(h('button', {
+      class: 'linkbtn', text: wrong ? '告訴開發者：這網站沒問題，擋錯了' : '告訴開發者：這是詐騙，卻沒抓到',
+      onclick: () => { send({ type: 'openIssue', kind: wrong ? 'false-positive' : 'missed-scam', url: v.url }); window.close(); },
+    }), FEEDBACK_NOTE);
+  }
+  if (items.length) box.append(h('details', { class: 'more' }, [h('summary', { text: '更多' }), ...items]));
 }
 
 async function refresh() {
@@ -75,10 +115,11 @@ async function refresh() {
   } else if (url && /^https?:/i.test(url)) {
     v = await send({ type: 'getTabVerdict', tabId: tab.id, url });
   } else {
-    v = { level: 'skip', reasons: [{ text: '瀏覽器內建頁面或空白頁不需要檢查', weight: 0 }] };
+    v = { level: 'skip', reasons: [{ text: '這是瀏覽器自己的頁面。打開網站時，會自動幫你檢查。', weight: 0 }] };
   }
   $('current').replaceChildren(renderVerdict(v));
   actionButtons(v, tab);
+  moreMenu(v, tab);
   // 簡訊、通訊軟體網頁版：告訴使用者這一頁的訊息有沒有在自動檢查
   const ad = tab && /^https?:/i.test(url || '') ? await send({ type: 'getAdapterStatus', tabId: tab.id }) : null;
   if (ad) {
@@ -86,47 +127,62 @@ async function refresh() {
       class: 'age-line' + (ad.found ? '' : ' new'),
       text: ad.found
         ? `${ad.name}：正在自動檢查這個畫面上的訊息（${ad.found} 則）`
-        : `${ad.name}：找不到訊息內容，可能是網站改版了。請把訊息貼到下方檢查。`,
+        : `${ad.name}：讀不到這個畫面上的訊息，沒辦法自動檢查。請把訊息貼到下方檢查。`,
     }));
   }
+  if (!$('manualInput').value) say(`目前這個網站：${levelInfo(v).title}`);
 }
 
+/** 檢查貼上的訊息：先把「目前這個網站」收起來，畫面上只剩一個答案 */
 async function manualCheck() {
   const text = $('manualInput').value;
   const out = $('manualResult');
-  if (!text.trim()) return;
-  const r = await send({ type: 'assessMessage', text });
-  const nodes = [];
-  for (const v of r.items) {
-    nodes.push(renderVerdict(v));
-    if (v.level === 'danger' || v.level === 'caution') {
-      nodes.push(h('div', { class: 'actions', style: 'margin:6px 0 4px' }, [
-        h('button', {
-          class: 'btn red small', text: '一鍵通報這個網址',
-          onclick: async () => { const res = await send({ type: 'prepareReport', url: v.url }); if (res) await copy(res.text); window.close(); },
-        }),
-      ]));
-    }
+  if (!text.trim()) {
+    out.replaceChildren(h('div', { class: 'notice' }, [h('p', { text: '還沒有放訊息進來。先到簡訊或 LINE 把訊息複製起來，再回來這裡貼上。' })]));
+    say('還沒有放訊息進來');
+    $('manualInput').focus();
+    return;
   }
-  if (r.noUrl && !r.messageNotes.length) nodes.push(h('div', { class: 'verdict lv-unknown' }, [h('div', { class: 'title', text: '訊息裡沒有網址，沒辦法判斷真假' }), h('div', { text: '要你轉帳、給驗證碼或加 LINE 的，請先撥 165 確認。' })]));
-  if (r.handout && !r.items.some((v) => ['danger', 'caution', 'platform'].includes(v.level))) nodes.push(channelsNode({ topic: r.handout.topic, items: r.handout.items }));
-  for (const note of r.messageNotes) nodes.push(h('div', { class: 'verdict lv-caution', style: 'margin-top:6px', text: note }));
-  out.replaceChildren(...nodes);
+  const r = await send({ type: 'assessMessage', text });
+  const { nodes, items, verdict } = messageNodes(r);
+  const worst = items.find((v) => ['danger', 'caution'].includes(v.level));
+  if (worst) {
+    const where = worst.registrable || worst.host;
+    nodes.push(h('div', { class: 'actions' }, [
+      h('button', { class: 'btn red', text: `通報 ${where}`, onclick: async () => { await reportSite(worst); window.close(); } }),
+      h('p', { class: 'small-note', text: REPORT_NOTE }),
+    ]), rescueNode());
+  }
+  out.replaceChildren(...nodes.filter(Boolean));
+  $('site').hidden = true;
+  $('manualClear').hidden = false;
+  out.scrollIntoView({ block: 'start' });
+  say(`檢查完成：${verdict.title}。${verdict.todo}`);
 }
 
-// 從信件或網頁複製的內容，按鈕或文字背後常藏著真正的連結（畫面上看不到網址）。
-// 貼上時把這些隱藏連結一起列出來檢查。
+function clearManual() {
+  $('manualInput').value = '';
+  $('manualResult').replaceChildren();
+  $('site').hidden = false;
+  $('manualClear').hidden = true;
+  $('manualInput').focus();
+}
+
+// 貼上就檢查，不用再找按鈕。從信件或網頁複製的內容，按鈕或文字背後常藏著真正的連結
+// （畫面上看不到網址），貼上時把這些隱藏連結一起列出來檢查。
+// 已經檢查過一次再貼上，要換掉舊訊息，不能接在後面（兩則混在一起，正常的訊息也會被說成詐騙）。
 $('manualInput').addEventListener('paste', (e) => {
   const cd = e.clipboardData;
-  const lib = globalThis.OUG_hiddenLinks;
-  if (!cd || !lib) return;
+  if (!cd) return;
   const plain = cd.getData('text/plain') || '';
-  const hiddenLinks = lib.hiddenLinksInHtml(cd.getData('text/html'), plain);
-  if (!hiddenLinks.length) return;
+  const lib = globalThis.OUG_hiddenLinks;
+  const hiddenLinks = lib ? lib.hiddenLinksInHtml(cd.getData('text/html'), plain) : [];
+  if (!plain && !hiddenLinks.length) return;
   e.preventDefault();
   const box = $('manualInput');
-  const insert = `${plain}\n${hiddenLinks.map((h) => `〔隱藏連結〕 ${h}`).join('\n')}\n`;
-  box.setRangeText(insert, box.selectionStart, box.selectionEnd, 'end');
+  const insert = hiddenLinks.length ? `${plain}\n${hiddenLinks.map((x) => `〔隱藏連結〕 ${x}`).join('\n')}\n` : plain;
+  if ($('site').hidden) box.value = insert;
+  else box.setRangeText(insert, box.selectionStart, box.selectionEnd, 'end');
   manualCheck();
 });
 // 發放現況：打開時才讀取
@@ -137,13 +193,45 @@ async function renderPayouts() {
 $('payouts').addEventListener('toggle', () => { if ($('payouts').open) renderPayouts(); });
 $('payoutQuery').addEventListener('input', renderPayouts);
 $('manualBtn').addEventListener('click', manualCheck);
+$('manualClear').addEventListener('click', clearManual);
 $('manualInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); manualCheck(); } });
 $('openOptions').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
+$('openGuide').addEventListener('click', (e) => { e.preventDefault(); chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/welcome.html') }); });
 
-send({ type: 'status' }).then((s) => {
+async function renderStatus() {
+  const s = await send({ type: 'status' });
   if (!s) return;
   const blocked = (s.stats.url || 0) + (s.stats.page || 0);
-  $('stats').textContent = (blocked ? `已攔下 ${blocked} 次 · ` : '') + `官方 ${s.officialCount} 網域 · 165 清單 ${s.blocklistCount.toLocaleString()} 筆`;
-});
-
+  const off = s.settings.blockDanger === false || s.settings.pageGuard === false;
+  $('stats').textContent = off ? '有保護功能被關掉了，按「設定」看看' : blocked ? `保護中，已幫你擋下 ${blocked} 次` : '保護中';
+  // 詐騙網站名單沒下載到：這時候少了一層保護，要讓人知道，並且一按就能補
+  const box = $('listNotice');
+  box.hidden = s.blocklistCount > 0;
+  if (!box.hidden) {
+    const btn = h('button', {
+      class: 'btn small', text: '現在下載',
+      onclick: async () => {
+        btn.disabled = true;
+        btn.textContent = '下載中…';
+        const r = await send({ type: 'update165' });
+        if (r && r.ok) { renderStatus(); return; }
+        btn.disabled = false;
+        btn.textContent = '再試一次';
+        box.firstChild.textContent = '下載失敗，可能是網路不通。其他檢查照常運作，晚一點再試就好。';
+      },
+    });
+    box.replaceChildren(h('p', { text: '165 詐騙網站名單還沒下載好（剛安裝時要等一兩分鐘）。' }), h('div', {}, [btn]));
+  }
+  // 有新版本：這個工具還沒上架商店，不會自己更新
+  const up = $('update');
+  up.hidden = !s.update;
+  if (s.update) {
+    up.replaceChildren(
+      h('p', {}, [h('b', { text: `有新版本 ${s.update.version}` }), `（你用的是 ${s.version}）`]),
+      h('div', {}, [h('button', { class: 'btn small', text: '看怎麼更新', onclick: () => { chrome.tabs.create({ url: s.update.page }); window.close(); } }), ' ',
+        h('button', { class: 'btn small', text: '檔案換好了，完成更新', onclick: () => chrome.runtime.reload() })]),
+    );
+  }
+}
+renderStatus();
 refresh();

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>裝在電腦上 - 官網守門員</title>
+<meta name="description" content="一步一步把官網守門員裝到電腦的 Chrome 或 Edge，遇到假網站會自動提醒你。">
+<style>
+:root { --paper: #eef2f0; --sheet: #fff; --ink: #17201c; --ink-soft: #55625c; --rule: #cfd8d3; --official: #11724a; --official-bg: #e3f3ea; --amber: #a85a06; --amber-bg: #fbf0dc; --action: #1c4f86; --action-ink: #fff; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --paper: #101614; --sheet: #182120; --ink: #e5ece8; --ink-soft: #9fb0a8; --rule: #2c3833; --official: #4cc98d; --official-bg: #13281f; --amber: #f0a64a; --amber-bg: #2a2012; --action: #6aa5ea; --action-ink: #0d1520; color-scheme: dark; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 28px 16px 60px; background: var(--paper); color: var(--ink); font: 18px/1.65 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; display: grid; gap: 20px; }
+h1 { margin: 0; font-size: 30px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.4; }
+p { margin: 0 0 10px; }
+p:last-child { margin-bottom: 0; }
+a { color: var(--action); }
+.lead { color: var(--ink-soft); margin: 4px 0 0; }
+.box { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px; }
+.box.note { background: var(--amber-bg); border-color: var(--amber); }
+.box.ok { background: var(--official-bg); border: 2px solid var(--official); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; counter-reset: s; }
+.steps > li { counter-increment: s; background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px 18px 72px; position: relative; }
+.steps > li::before { content: counter(s); position: absolute; left: 18px; top: 18px; width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: var(--sheet); font-weight: 700; display: grid; place-items: center; }
+button, .btn { font: inherit; font-weight: 700; border-radius: 12px; padding: 12px 20px; min-height: 50px; cursor: pointer; border: 1px solid var(--ink-soft); background: var(--sheet); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.btn.primary { background: var(--action); border-color: var(--action); color: var(--action-ink); font-size: 20px; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.pick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.pick button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.addr { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.addr code { font-size: 20px; font-weight: 700; padding: 8px 14px; background: var(--paper); border-radius: 8px; border: 1px solid var(--rule); }
+.shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; margin: 10px 0; }
+.soft { color: var(--ink-soft); font-size: 16px; }
+.done { color: var(--official); font-weight: 700; }
+details { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 4px 20px; }
+summary { cursor: pointer; font-weight: 700; padding: 12px 0; }
+details > div { padding-bottom: 16px; }
+details ol { margin: 0 0 10px; padding-left: 26px; }
+details li { margin: 6px 0; }
+@media (max-width: 520px) { .steps > li { padding: 64px 16px 16px; } .steps > li::before { left: 16px; top: 14px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>把官網守門員裝在電腦上</h1>
+    <p class="lead">裝好以後，遇到假的繳費、領錢、登入網頁，會自動跳出來提醒你。不用錢，大約 5 分鐘。</p>
+  </header>
+
+  <div class="box note" id="phone" hidden>
+    <p><b>你現在用的是手機。</b>手機不用安裝，直接用這個網頁檢查訊息就好：</p>
+    <p><a class="btn primary" href="./">打開手機版</a></p>
+    <p class="soft">要裝在電腦上的話，請用電腦打開這一頁。</p>
+  </div>
+  <div class="box note" id="other" hidden>
+    <p><b>這個工具要用 Chrome 或 Edge 瀏覽器才能裝。</b>你現在用的好像不是這兩種。請改用 Chrome 或 Edge 打開這一頁。</p>
+  </div>
+
+  <div class="pick" role="group" aria-label="你用哪一種瀏覽器">
+    <span>你用的是：</span>
+    <button type="button" id="isChrome" aria-pressed="true">Chrome</button>
+    <button type="button" id="isEdge" aria-pressed="false">Edge</button>
+  </div>
+
+  <ol class="steps">
+    <li>
+      <h2>下載</h2>
+      <p><a class="btn primary" href="download/official-url-guard.zip" download>下載官網守門員</a></p>
+      <p class="soft">會下載一個叫 official-url-guard 的壓縮檔<span id="ver"></span>，通常在「下載」資料夾裡。</p>
+    </li>
+    <li>
+      <h2>解壓縮，放到不會刪掉的地方</h2>
+      <p><b>Windows：</b>在那個檔案上按<b>滑鼠右鍵</b>，選「<b>解壓縮全部</b>」，再按「解壓縮」。</p>
+      <p><b>Mac：</b>在那個檔案上按兩下。</p>
+      <p>會多出一個資料夾。把它拖到「<b>文件</b>」資料夾裡。<b>以後不能刪掉或移走它</b>，不然官網守門員會消失。</p>
+    </li>
+    <li>
+      <h2>打開瀏覽器的「擴充功能」頁面</h2>
+      <p>按「複製」，貼到瀏覽器最上面的網址列，再按 Enter。</p>
+      <div class="addr"><code id="addr">chrome://extensions</code><button type="button" id="copy">複製</button><span class="done" id="copied" role="status"></span></div>
+    </li>
+    <li>
+      <h2>打開「開發人員模式」</h2>
+      <p class="for-chrome">開關在畫面<b>右上角</b>。按一下，變成藍色就是打開了。</p>
+      <img class="shot for-chrome" src="img/dev-mode.png" width="680" height="62" alt="擴充功能頁面右上角的「開發人員模式」開關，用紅圈標出來">
+      <p class="for-edge" hidden>開關在畫面<b>左邊</b>，叫「開發人員模式」。找不到的話，把視窗放大，或按左上角的「≡」。</p>
+      <p class="soft">名字聽起來很專業，不用怕。因為這個工具還沒有放上瀏覽器的商店，才要多這一步。<b>裝好以後這個開關要一直開著</b>，關掉的話，官網守門員就會停止保護你。</p>
+    </li>
+    <li>
+      <h2>選剛才的資料夾</h2>
+      <p>按「<b class="for-chrome">載入未封裝項目</b><b class="for-edge" hidden>載入解壓縮</b>」，到「文件」裡找到 <b>official-url-guard</b> 資料夾，點它一下，再按「選擇資料夾」。</p>
+      <img class="shot for-chrome" src="img/load.png" width="680" height="117" alt="擴充功能頁面左上方的「載入未封裝項目」按鈕，用紅圈標出來">
+      <p class="soft">選資料夾的視窗裡，看起來會是空的。這是正常的，它只顯示資料夾，不顯示檔案。</p>
+    </li>
+  </ol>
+
+  <div class="box ok">
+    <h2>✓ 看到綠色盾牌，就是裝好了</h2>
+    <img class="shot" src="img/loaded.png" width="844" height="265" alt="擴充功能頁面上出現官網守門員和綠色盾牌">
+    <p>瀏覽器會自動打開一頁使用說明。之後照平常上網就好，不用設定。</p>
+  </div>
+
+  <h2 style="margin:12px 0 0">遇到問題</h2>
+  <details>
+    <summary>出現「資訊清單檔案遺失或無法讀取」</summary>
+    <div>
+      <p>選錯資料夾了。請再按一次「<span class="for-chrome">載入未封裝項目</span><span class="for-edge" hidden>載入解壓縮</span>」，改選<b>打開後直接看得到 icons 和 src</b> 的那一個。有時候資料夾裡面還有一個同名的資料夾，要選裡面那個。</p>
+      <p>如果根本沒有解壓縮，請回到第 2 步。</p>
+    </div>
+  </details>
+  <details>
+    <summary>「開發人員模式」打不開，或寫著由機構管理</summary>
+    <div><p>公司或學校的電腦，可能不准自己裝東西。請問管理電腦的人，或改用<a href="./">手機版</a>。手機版不用安裝。</p></div>
+  </details>
+  <details>
+    <summary>打開瀏覽器時，跳出「關閉開發人員模式擴充功能」之類的提醒</summary>
+    <div><p>這是因為工具還沒有上架到商店。按「取消」或右上角的 ✕ 就好，<b>不要按「關閉」或「停用」</b>。</p></div>
+  </details>
+  <details>
+    <summary>它為什麼要「讀取及變更所有網站的資料」？</summary>
+    <div><p>因為要看網頁有沒有假冒別人、有沒有叫你填卡號，才能提醒你。檢查都在你的電腦上做，不會把你看的網頁、打的字交給任何人。<a href="privacy.html">看完整說明</a></p></div>
+  </details>
+  <details id="update">
+    <summary>已經裝過了，要更新成新版本</summary>
+    <div>
+      <p>還沒上架商店，所以不會自己更新。詐騙網站的名單每天會自動更新，只有工具本身要這樣換：</p>
+      <ol>
+        <li>按上面的「下載官網守門員」，再解壓縮。</li>
+        <li>打開新的資料夾，把裡面<b>全部的東西</b>複製起來。</li>
+        <li>貼到<b>原本的</b>資料夾裡，選「<b>取代</b>」。</li>
+        <li>回到第 3 步的「擴充功能」頁面，在「官網守門員」那一格按<b>轉圈的箭頭 ↻</b>。</li>
+      </ol>
+      <p><b>忘記原本的資料夾在哪裡？</b>在「擴充功能」頁面，按「官網守門員」的「詳細資料」，往下找「載入來源」，後面寫的就是。</p>
+      <p><b>還是不會？</b>按「移除」把舊的拿掉，再照上面的步驟重裝一次就好。只有你自己設定過的網站要重設。</p>
+    </div>
+  </details>
+  <details>
+    <summary>不想用了，要怎麼移除？</summary>
+    <div><p>到第 3 步的「擴充功能」頁面，在「官網守門員」那一格按「移除」。再把「文件」裡的 official-url-guard 資料夾刪掉。</p></div>
+  </details>
+
+  <p class="soft">這是民間做的工具，不是政府的，也沒辦法抓到全部的詐騙。不確定就打 165（警察的反詐騙電話，24 小時）。<br>
+    <a href="./">手機版</a>　<a href="privacy.html">你的資料怎麼處理</a>　<a href="https://github.com/judylin0324/official-url-guard">程式碼（給想看的人）</a></p>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ua = navigator.userAgent;
+  const phone = /Android|iPhone|iPad|Mobile/i.test(ua);
+  const edge = /\bEdg\//.test(ua);
+  const chromium = edge || (/\bChrome\//.test(ua) && !/\bOPR\//.test(ua));
+  $('phone').hidden = !phone;
+  $('other').hidden = phone || chromium;
+  function pick(isEdge) {
+    document.querySelectorAll('.for-edge').forEach((e) => { e.hidden = !isEdge; });
+    document.querySelectorAll('.for-chrome').forEach((e) => { e.hidden = isEdge; });
+    $('isEdge').setAttribute('aria-pressed', String(isEdge));
+    $('isChrome').setAttribute('aria-pressed', String(!isEdge));
+    $('addr').textContent = isEdge ? 'edge://extensions' : 'chrome://extensions';
+    $('copied').textContent = '';
+  }
+  $('isEdge').addEventListener('click', () => pick(true));
+  $('isChrome').addEventListener('click', () => pick(false));
+  pick(edge);
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('addr').textContent); $('copied').textContent = '✓ 複製好了，貼到網址列'; }
+    catch { getSelection().selectAllChildren($('addr')); $('copied').textContent = '請按 Ctrl+C 複製（Mac 是 ⌘+C）'; }
+  });
+  const openTarget = () => { const d = location.hash === '#update' && $('update'); if (d) { d.open = true; d.scrollIntoView(); } };
+  window.addEventListener('hashchange', openTarget);
+  openTarget();
+  fetch('version.json').then((r) => r.json()).then((v) => { if (v && v.version) $('ver').textContent = `（版本 ${v.version}）`; }).catch(() => {});
+})();
+</script>
+</body>
+</html>

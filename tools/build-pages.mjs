@@ -1,6 +1,6 @@
-// 產生 GitHub Pages 網站內容到 _site/：手機版簡訊檢查網頁、官方清單 JSON、隱私權政策
+// 產生 GitHub Pages 網站內容到 _site/：手機版檢查網頁、電腦版安裝說明與下載檔、官方清單 JSON、隱私權政策
 // 用法：node tools/build-pages.mjs
-import { mkdirSync, writeFileSync, copyFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, copyFileSync, readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { exportOfficial } from '../src/lib/remote-official.js';
 import { exportHandouts, validateHandouts } from '../src/lib/remote-handouts.js';
 import { HANDOUTS } from '../src/data/handouts.js';
 import { LOGO_HASHES } from '../src/data/logo-hashes.js';
+import { buildZip } from './build-zip.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, '_site');
@@ -16,6 +17,12 @@ mkdirSync(out, { recursive: true });
 execFileSync(process.execPath, [path.join(root, 'tools/build-web.mjs')], { stdio: 'inherit' });
 copyFileSync(path.join(root, 'web/index.html'), path.join(out, 'index.html'));
 copyFileSync(path.join(root, 'web/privacy.html'), path.join(out, 'privacy.html'));
+// 電腦版安裝說明、圖片，以及擴充功能的下載檔
+copyFileSync(path.join(root, 'web/install.html'), path.join(out, 'install.html'));
+mkdirSync(path.join(out, 'img'), { recursive: true });
+for (const f of readdirSync(path.join(root, 'web/img')).filter((x) => x.endsWith('.png'))) copyFileSync(path.join(root, 'web/img', f), path.join(out, 'img', f));
+mkdirSync(path.join(out, 'download'), { recursive: true });
+writeFileSync(path.join(out, 'download/official-url-guard.zip'), buildZip().data);
 // 安裝成手機 App、接收「分享」所需的檔案
 for (const f of ['manifest.webmanifest', 'sw.js', 'app-icon-192.png', 'app-icon-512.png']) copyFileSync(path.join(root, 'web', f), path.join(out, f));
 // Gmail 收件匣過濾（Apps Script）：讓使用者直接打開複製
@@ -35,4 +42,6 @@ copyFileSync(path.join(root, 'feed/blocklist.txt'), path.join(out, 'blocklist.tx
 copyFileSync(path.join(root, 'feed/meta.json'), path.join(out, 'blocklist-meta.json'));
 writeFileSync(path.join(out, '.nojekyll'), '');
 const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-console.log(`_site/ 已產生：index.html、privacy.html、official-sites.json（${json.sites.length} 個機構）；插件版本 ${manifest.version}`);
+// 還沒上架商店，不會自動更新：擴充功能每天看一次這個檔案，有新版本就在工具列視窗提醒
+writeFileSync(path.join(out, 'version.json'), JSON.stringify({ version: manifest.version }));
+console.log(`_site/ 已產生：index.html、install.html、privacy.html、download/official-url-guard.zip、official-sites.json（${json.sites.length} 個機構）；插件版本 ${manifest.version}`);

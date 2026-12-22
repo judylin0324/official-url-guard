@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>使用說明 - 官網守門員</title>
+  <link rel="stylesheet" href="common.css">
+  <style>
+    body { font-size: 18px; }
+    main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; display: grid; gap: 22px; }
+    header { display: flex; align-items: center; gap: 14px; }
+    header img { width: 56px; height: 56px; }
+    header h1 { margin: 0; font-size: 28px; line-height: 1.3; }
+    header p { margin: 4px 0 0; }
+    section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+    section.ok { border: 2px solid var(--green); background: var(--green-bg); }
+    h2 { margin: 0 0 8px; font-size: 21px; }
+    p { margin: 0 0 10px; }
+    img.shot { display: block; width: min(440px, 100%); height: auto; border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; }
+    ol { margin: 0 0 10px; padding-left: 26px; }
+    li { margin: 4px 0; }
+    .when { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+    .when li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; margin: 0; }
+    .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--on-color); font-weight: 800; font-size: 20px; }
+    .dot.g { background: var(--green); } .dot.a { background: var(--amber); } .dot.r { background: var(--red); } .dot.n { background: var(--gray); }
+    .when b { display: block; }
+    textarea { min-height: 96px; font-size: 17px; }
+    #tryBtn { margin-top: 8px; padding: 12px 20px; font-size: 18px; }
+    #tryResult { margin-top: 12px; display: grid; gap: 10px; }
+    #tryResult:empty { display: none; }
+    .phone { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+    .phone img { width: 164px; height: 164px; border-radius: 8px; background: #fff; }
+    .phone div { flex: 1 1 280px; }
+    .phone a { word-break: break-all; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="srStatus" class="sr-only" role="status"></div>
+    <header>
+      <img src="../../icons/icon-128.png" alt="">
+      <div>
+        <h1 id="title">官網守門員使用說明</h1>
+        <p class="muted">幫你看出假網站的防詐騙工具</p>
+      </div>
+    </header>
+
+    <section class="ok">
+      <h2>✓ 已經在保護你了，不用設定</h2>
+      <p style="margin:0">平常照樣上網就好。遇到假的繳費、領錢、登入網頁，它會自己跳出來提醒你。</p>
+    </section>
+
+    <section>
+      <h2>建議做一件事：讓盾牌圖示一直看得到</h2>
+      <ol>
+        <li>按瀏覽器右上角的<b>拼圖圖示</b>。</li>
+        <li>找到「官網守門員」，按旁邊的<b>圖釘</b>。</li>
+      </ol>
+      <img class="shot" src="img/pin.png" alt="瀏覽器右上角：第 1 步按拼圖圖示，第 2 步按官網守門員旁邊的圖釘" width="440" height="248">
+      <p class="muted" style="margin:0">Edge 瀏覽器的圖示長得有點不同，位置差不多。之後按這個盾牌，就能看現在這個網站是真是假。</p>
+    </section>
+
+    <section>
+      <h2>收到奇怪的簡訊或 LINE，這樣檢查</h2>
+      <p>不要點連結。把整段訊息複製起來，按盾牌圖示，貼上去。先在這裡試一次：</p>
+      <textarea id="tryInput" aria-label="要檢查的訊息">【停車費逾期通知】您有一筆停車費 40 元未繳，今日到期將加收罰鍰，請儘速繳納：https://pay-fine.top/parking</textarea>
+      <button class="btn primary" id="tryBtn">檢查這則訊息</button>
+      <div id="tryResult"></div>
+      <p class="muted" style="margin:10px 0 0">上面是編出來的例子，不是真的通知。也可以換成你收到的訊息。</p>
+    </section>
+
+    <section>
+      <h2>你會看到這幾種結果</h2>
+      <ul class="when">
+        <li><span class="dot r" aria-hidden="true">✕</span><span><b>紅色：很可能是詐騙</b>按「離開」。什麼都不要填。</span></li>
+        <li><span class="dot a" aria-hidden="true">!</span><span><b>黃色：有可疑的地方</b>先不要付錢，也不要填卡號、身分證或密碼。</span></li>
+        <li><span class="dot n" aria-hidden="true">?</span><span><b>灰色：我們不認識</b>一般小店大多是灰色。<b>不代表有問題，也不代表安全。</b>要付錢之前先確認清楚。</span></li>
+        <li><span class="dot g" aria-hidden="true">✓</span><span><b>綠色：是官方網站</b>網址是對的。</span></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>手機也可以用</h2>
+      <div class="phone">
+        <img src="img/phone-qr.png" alt="手機版檢查網頁的 QR Code" width="164" height="164">
+        <div>
+          <p>用手機相機掃這個 QR Code，把簡訊或 LINE 貼上去就能檢查。不用安裝。</p>
+          <p style="margin:0">也可以把網址傳給家人：<br><a href="https://judylin0324.github.io/official-url-guard/" target="_blank" rel="noopener">judylin0324.github.io/official-url-guard</a></p>
+        </div>
+      </div>
+    </section>
+
+    <div id="rescue"></div>
+
+    <section>
+      <h2>記住這三件事</h2>
+      <ul style="margin:0;padding-left:24px">
+        <li>政府不會用簡訊、LINE 傳連結，叫你登記領錢。</li>
+        <li>沒有任何工具能抓到全部的詐騙。它沒有警告，也不代表一定安全。</li>
+        <li>不確定就打 <b>165</b>（警察的反詐騙電話，24 小時）。</li>
+      </ul>
+    </section>
+    <p class="muted" style="margin:0">這一頁之後還找得到：按盾牌圖示，再按「使用說明」。這是民間做的工具，不是政府的。</p>
+  </main>
+  <script src="../content/rescue.js"></script>
+  <script type="module" src="welcome.js"></script>
+</body>
+</html>

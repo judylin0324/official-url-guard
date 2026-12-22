@@ -127,7 +127,7 @@ export function checkUrl(url, claim = '') {
   const host = v.displayHost || v.host;
   const reason = site
     ? { weight: 85, text: `訊息自稱「${site.name}」，但連結 ${host} 不是「${site.name}」的官方網址（官方是 ${site.domains[0]}）` }
-    : { weight: 85, text: `訊息以「${name}」名義要你點連結，但連結不是政府網域。政府網站以 .gov.tw 結尾（臺北市為 .gov.taipei）` };
+    : { weight: 85, text: `訊息以「${name}」名義要你點連結，但連結不是政府的網站。政府網站以 .gov.tw 結尾（臺北市是 .gov.taipei）` };
   return {
     ...v,
     impersonating: site ? { name: site.name, domain: site.domains[0] } : { name, domain: null },

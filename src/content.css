@@ -1,12 +1,18 @@
 /* 網頁中的可疑連結標示（只加外框，不改變排版）；按鈕、表單背後藏著可疑網址時也一樣標示 */
 [data-oug-level="danger"] {
-  outline: 2px dashed #cf222e !important;
+  outline: 3px solid #cf222e !important;
   outline-offset: 2px !important;
   background-color: rgba(207, 34, 46, 0.08) !important;
 }
 [data-oug-level="caution"] {
   outline: 2px dashed #d97706 !important;
   outline-offset: 2px !important;
+}
+
+/* 用鍵盤移到這些連結上時，要看得出來 */
+[data-oug-level]:focus-visible {
+  outline: 3px solid #0969da !important;
+  box-shadow: 0 0 0 6px #ffffff !important;
 }
 
 /* 簡訊與通訊軟體網頁版：可疑訊息加外框 */

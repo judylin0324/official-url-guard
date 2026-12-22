@@ -258,8 +258,9 @@ let [sw] = context.serviceWorkers();
 if (!sw) sw = await context.waitForEvent('serviceworker');
 const extId = new URL(sw.url()).host;
 await new Promise((r) => setTimeout(r, 1500));
-// 關掉安裝時自動開啟的設定頁；先停用自動更新並清掉安裝時下載的清單，讓前面的測試只看規則本身
-for (const p of context.pages()) if (p.url().includes('options.html')) await p.close();
+check('安裝完自動打開使用說明（不是設定頁）', context.pages().some((p) => p.url().includes('welcome.html?new=1')) && !context.pages().some((p) => p.url().includes('options.html')));
+// 關掉安裝時自動開啟的使用說明；先停用自動更新並清掉安裝時下載的清單，讓前面的測試只看規則本身
+for (const p of context.pages()) if (p.url().includes('welcome.html')) await p.close();
 await sw.evaluate(async () => {
   const { settings } = await chrome.storage.local.get('settings');
   await chrome.storage.local.set({ settings: { ...settings, autoUpdateLists: false } });
@@ -339,10 +340,12 @@ check('小額誘餌：指出 120 元是為了讓你不設防', (v2?.reasons || [
 await page.screenshot({ path: path.join(SHOTS, '2-parking-overlay.png') });
 // 一鍵查網站註冊多久（按了才查，只送網域名稱）
 check('沒按之前不會自動查註冊日期', rdapRequests.length === 0, rdapRequests.join(','));
+await uiClick(page, 'why');
+await settle(300);
 await uiClick(page, 'age');
 await settle(1500);
 const ov2b = (await uiText(page, 'page-overlay')) || '';
-check('按「查註冊日期」顯示才註冊 5 天', /才 5 天/.test(ov2b) && rdapRequests.includes('/domain/tw-parking-pay.com'), ov2b.match(/註冊時間.{0,60}/)?.[0]);
+check('按「查查看」顯示網址 5 天前才申請', /才 5 天/.test(ov2b) && rdapRequests.includes('/domain/tw-parking-pay.com'), ov2b.match(/開多久了.{0,60}/)?.[0]);
 await page.screenshot({ path: path.join(SHOTS, '2b-parking-age.png') });
 // 一鍵通報附截圖：截圖存到下載資料夾，通報內容註明
 await page.bringToFront();
@@ -409,7 +412,18 @@ await popup.fill('#manualInput', '【監理站】您有一筆交通罰單逾期�
 await popup.click('#manualBtn');
 await settle(600);
 const manual = await popup.textContent('#manualResult');
-check('彈出視窗：貼上簡訊即可檢查網址', manual.includes('高度疑似詐騙'), manual.slice(0, 40));
+check('彈出視窗：貼上簡訊即可檢查網址', manual.includes('很可能是詐騙'), manual.slice(0, 40));
+// 再貼一則正常的訊息：要換掉上一則，不能混在一起
+await popup.evaluate(() => {
+  const cd = new DataTransfer();
+  cd.setData('text/plain', '本期統一發票中獎號碼已公布 https://www.einvoice.nat.gov.tw/');
+  document.getElementById('manualInput').dispatchEvent(new ClipboardEvent('paste', { clipboardData: cd, bubbles: true, cancelable: true }));
+});
+await settle(500);
+check('彈出視窗：再貼一則會換掉舊的，不會混在一起', !(await popup.inputValue('#manualInput')).includes('mvdis') && (await popup.textContent('#manualResult')).includes('裡面的連結是官方網站'), (await popup.textContent('#manualResult')).slice(0, 40));
+await popup.click('#manualClear');
+await popup.click('#manualBtn');
+check('彈出視窗：空的時候按檢查，會說明要做什麼', (await popup.textContent('#manualResult')).includes('還沒有放訊息進來'));
 await popup.screenshot({ path: path.join(SHOTS, '5-popup.png'), fullPage: true });
 await popup.close();
 await scamTab.close();
@@ -429,7 +443,7 @@ await reportPage.screenshot({ path: path.join(SHOTS, '6-report-autofill.png') })
 await page.goto('https://ctbc-bank.top/login?token=secret123').catch(() => {});
 await waitUrl(page, /warning\.html/);
 await settle(800);
-const [issuePage] = await Promise.all([context.waitForEvent('page'), page.click('#falsePositive')]);
+const [issuePage] = await Promise.all([context.waitForEvent('page'), page.click('#proceedBox > summary').then(() => page.click('#falsePositive'))]);
 await settle(800);
 const issueHref = decodeURIComponent((await sw.evaluate(() => globalThis.__opened.filter((u) => /github\.com/.test(u)).pop())) || issuePage.url());
 check('回報誤判開啟 GitHub Issue 表單並帶入網址', issueHref.startsWith('https://github.com/judylin0324/official-url-guard/issues/new') && issueHref.includes('url=https://ctbc-bank.top/login'), issueHref.slice(0, 160));
@@ -445,7 +459,7 @@ await opt165.setInputFiles('#blFile', {
 });
 await settle(1500);
 const stat165 = await opt165.textContent('#manualStat');
-check('設定頁手動匯入 165 CSV', stat165.includes('2 個網域'), stat165);
+check('設定頁手動匯入 165 CSV', stat165.includes('2 個網站'), stat165);
 await opt165.close();
 const rules = await sw.evaluate(() => chrome.declarativeNetRequest.getDynamicRules());
 check('已建立連線前攔截規則', rules.some((r) => r.condition.requestDomains.includes('scam-invest-tw.com')));
@@ -459,7 +473,7 @@ const shownReason = await page.textContent('#reasons');
 check('警告頁顯示「列在 165 清單」與完整網址', shownReason.includes('165') && (await page.textContent('#host')).includes('scam-invest-tw.com'), shownReason.trim());
 
 // 10. 在警告頁「加入信任」後可以正常瀏覽
-await page.click('summary');
+await page.click('#proceedBox > summary');
 await page.check('#ack');
 await page.click('#trust');
 await waitUrl(page, /^https:\/\/www\.scam-invest-tw\.com/);
@@ -514,7 +528,7 @@ await settle(1500);
 await page.click('#pay');
 await settle(800);
 const guardText = (await uiText(page, 'submit-guard')) || '';
-check('送出卡號前跳出確認畫面，標明收款網站', guardText.includes('handmade-goods.com') && guardText.includes('送出信用卡卡號前'), guardText.slice(0, 80));
+check('送出卡號前跳出確認畫面，標明收款網站', guardText.includes('handmade-goods.com') && guardText.includes('信用卡卡號還沒送出去'), guardText.slice(0, 80));
 check('確認前沒有送出', (await page.title()) !== 'PAID');
 await page.screenshot({ path: path.join(SHOTS, '11-submit-guard.png') });
 await uiClick(page, 'confirm-submit');
@@ -524,6 +538,30 @@ const v13d = await verdictOf(page);
 check('按下送出後才傳卡號到自己的網站，不算偷傳', v13d?.level !== 'danger' && !v13d?.reasons?.some((r) => /還沒按送出/.test(r.text)), v13d?.level);
 const ok13d = await sw.evaluate(async () => (await chrome.storage.session.get('submitOk')).submitOk || {});
 check('同一網站這次瀏覽不再詢問', Boolean(ok13d['handmade-goods.com']));
+
+// 13d-2. 按 Esc 等於「先不要送出」；鍵盤只能在確認畫面裡移動
+await sw.evaluate(async () => { await chrome.storage.session.remove(['submitOk', 'dismissed']); });
+await page.goto('https://handmade-goods.com/checkout');
+await settle();
+const barShop = (await uiText(page, 'bar')) || '';
+check('一般小店的提醒不說它是詐騙，並有「我認得這家店」', /我們不認識這家店/.test(barShop) && /不代表是詐騙/.test(barShop) && /我認得這家店/.test(barShop), barShop.slice(0, 60));
+await page.click('#card');
+await page.keyboard.type('4111111111111111', { delay: 10 });
+await settle(1500);
+await page.click('#pay');
+await settle(800);
+for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
+check('確認畫面打開時，按 Tab 不會跑回網頁的欄位', await page.evaluate(() => document.activeElement && document.activeElement.localName === 'official-url-guard'), await page.evaluate(() => document.activeElement && document.activeElement.localName));
+await page.keyboard.press('Escape');
+await settle(300);
+check('按 Esc 關閉確認畫面，而且沒有送出', (await uiText(page, 'submit-guard')) === null && (await page.title()) !== 'PAID', await page.title());
+await uiClick(page, 'known-shop');
+await settle(500);
+await sw.evaluate(async () => { await chrome.storage.session.remove(['submitOk', 'dismissed']); });
+await page.goto('https://handmade-goods.com/checkout');
+await settle();
+check('按過「我認得這家店」後，下次不再提醒', (await uiText(page, 'bar')) === null);
+await sw.evaluate(async () => { await chrome.storage.local.remove('knownShops'); });
 
 // 13e. 正規金流：刷卡欄位在 TapPay 的 iframe 裡
 await page.goto('https://gateway-shop.com/checkout');
@@ -547,7 +585,7 @@ check('從專案網站下載官網 Logo 指紋並通過檢查', logoUpd && logoU
 await page.goto('https://card-verify-tw.com/');
 await settle(3500);
 const v13h = await verdictOf(page);
-check('網站圖示是中國信託的 Logo、要你輸入卡號 → 危險（頁面文字沒提到銀行）', v13h?.level === 'danger' && /中國信託.*圖片比對/.test(v13h?.reasons?.[0]?.text || '') && v13h?.impersonating?.domain === 'ctbcbank.com', v13h?.reasons?.[0]?.text);
+check('網站圖示是中國信託的 Logo、要你輸入卡號 → 危險（頁面文字沒提到銀行）', v13h?.level === 'danger' && /中國信託/.test(v13h?.reasons?.[0]?.text || '') && v13h?.impersonating?.domain === 'ctbcbank.com', v13h?.reasons?.[0]?.text);
 
 // 13i. 裝置端 AI（測試環境沒有 Chrome 內建模型，用模擬的 LanguageModel 代替；真實模型只在使用者電腦上）
 await sw.evaluate(() => {
@@ -571,7 +609,7 @@ await page.goto('https://secure-member-login.com/');
 await settle(3500);
 const v13i = await verdictOf(page);
 const aiCalls = await sw.evaluate(() => globalThis.__aiCalls);
-check('關鍵字看不出自稱誰的網銀登入頁：裝置端 AI 判讀為兆豐銀行 → 危險', v13i?.level === 'danger' && /裝置端 AI 判讀.*兆豐/.test(v13i?.reasons?.[0]?.text || ''), v13i?.reasons?.[0]?.text);
+check('關鍵字看不出自稱誰的網銀登入頁：裝置端 AI 判讀為兆豐銀行 → 危險', v13i?.level === 'danger' && /電腦裡的 AI.*兆豐/.test(v13i?.reasons?.[0]?.text || ''), v13i?.reasons?.[0]?.text);
 check('AI 只讀一次、要求固定格式回答', aiCalls.length === 1 && aiCalls[0].schema.includes('officialName'), JSON.stringify(aiCalls));
 await page.goto('https://www.mvdis.gov.tw/');
 await settle(1500);
@@ -594,9 +632,10 @@ await pop2.goto(`chrome-extension://${extId}/src/pages/popup.html?tabId=${parkTa
 await settle(800);
 const popText = await pop2.textContent('#current');
 check('彈出視窗顯示正確繳費管道', popText.includes('停車費：請改用這些正確管道'), popText.slice(0, 60));
-await pop2.click('text=註冊多久？');
+await pop2.click('#moreBox summary');
+await pop2.click('#ageBtn');
 await settle(800);
-check('彈出視窗查註冊日期', (await pop2.textContent('#current')).includes('才 5 天'));
+check('彈出視窗查註冊日期', (await pop2.textContent('#moreBox')).includes('才 5 天'));
 await pop2.screenshot({ path: path.join(SHOTS, '12-popup-channels.png'), fullPage: true });
 await pop2.close();
 await parkTab.close();
@@ -606,7 +645,7 @@ const chk = await context.newPage();
 await chk.setViewportSize({ width: 440, height: 680 });
 await chk.goto(`chrome-extension://${extId}/src/pages/check.html?q=${encodeURIComponent('https://www.post.gov.tw.track-parcel.top/pay')}`);
 await settle(800);
-check('右鍵檢查頁顯示危險', (await chk.textContent('#result')).includes('高度疑似詐騙'));
+check('右鍵檢查頁顯示危險', (await chk.textContent('#result')).includes('很可能是詐騙'));
 await chk.screenshot({ path: path.join(SHOTS, '8-check-link.png') });
 await chk.close();
 const menus = await sw.evaluate(() => new Promise((r) => chrome.contextMenus.update('check-link', {}, () => r(!chrome.runtime.lastError))));
@@ -677,7 +716,7 @@ const mail = await page.evaluate(() => {
   return el ? { level: el.getAttribute('data-level'), text: el.shadowRoot.textContent } : null;
 });
 check('Gmail 開啟假国税庁退稅信時顯示警告', mail && mail.level === 'danger', mail && mail.text.slice(0, 80));
-check('警告內容指出官方網址與藏字手法', mail && /nta\.go\.jp/.test(mail.text) && /看不見的字元/.test(mail.text));
+check('警告內容指出官方網址與藏字手法', mail && /nta\.go\.jp/.test(mail.text) && /看不見的字/.test(mail.text));
 check('信件警告附上正確管道（e-Tax）', mail && /正確管道：e-Tax/.test(mail.text), mail && mail.text.slice(-80));
 await page.screenshot({ path: path.join(SHOTS, '9-gmail-warning.png') });
 // 單看網址 yarlgs.com 看不出問題，但它來自被判定為詐騙的信件，點了也要攔截
@@ -780,7 +819,7 @@ await settle(2000);
 await page.click('#verify').catch(() => {});
 await settle(2500);
 const dv2 = await verdictOf(page);
-check('網頁行為：按下「我是真人」就偷偷把 PowerShell 指令複製到剪貼簿（假驗證）→ 危險', dv2?.level === 'danger' && layerHas(dv2, 'behavior', /剪貼簿/), dv2?.reasons?.[0]?.text);
+check('網頁行為：按下「我是真人」就偷偷把 PowerShell 指令複製到剪貼簿（假驗證）→ 危險', dv2?.level === 'danger' && layerHas(dv2, 'behavior', /偷偷幫你複製/), dv2?.reasons?.[0]?.text);
 await page.screenshot({ path: path.join(SHOTS, '14-clickfix.png') });
 await page.goto('https://human-verify-check.com/').catch(() => {});
 await settle(2500);
@@ -789,7 +828,7 @@ check('網頁行為：叫你按 Win+R 貼上的「驗證」指示也被認出來
 await page.goto('https://stuck-pay-page.com/').catch(() => {});
 await settle(3000);
 const dv3 = await verdictOf(page);
-check('網頁行為：一進來就塞瀏覽紀錄困住「上一頁」、設 debugger 陷阱', layerHas(dv3, 'behavior', /上一頁/) && layerHas(dv3, 'behavior', /開發者工具/), (dv3?.reasons || []).map((r) => r.layer).join(','));
+check('網頁行為：一進來就塞瀏覽紀錄困住「上一頁」、設 debugger 陷阱', layerHas(dv3, 'behavior', /上一頁/) && layerHas(dv3, 'behavior', /阻止別人檢查/), (dv3?.reasons || []).map((r) => r.layer).join(','));
 await page.goto('https://secure-login-portal.com/').catch(() => {});
 await settle(3000);
 const dv4 = await verdictOf(page);
@@ -807,12 +846,12 @@ await page.goto('https://reurl.cc/deep1').catch(() => {});
 await waitUrl(page, /pay-fee-online\.com/);
 await settle(3000);
 const dv7 = await verdictOf(page);
-check('來源鏈：短網址經過 2 個網站轉址才到付款頁，逐站列出', layerHas(dv7, 'chain', /經過 2 個網站轉址/) && (dv7?.page?.chain || []).some((c) => c.host === 'hop-one.net'), JSON.stringify(dv7?.page?.chain));
+check('來源鏈：短網址經過 2 個網站轉址才到付款頁，逐站列出', layerHas(dv7, 'chain', /中間跳了 2 個網站/) && (dv7?.page?.chain || []).some((c) => c.host === 'hop-one.net'), JSON.stringify(dv7?.page?.chain));
 await page.goto('http://short-link.test/x').catch(() => {});
 await waitUrl(page, /fee-pay-center\.test/);
 await settle(3000);
 const dv7b = await verdictOf(page);
-check('來源鏈：伺服器 302 轉址經過的每一站也記下來（起點不是已知短網址，所以算 3 站）', layerHas(dv7b, 'chain', /經過 3 個網站轉址/) && (dv7b?.page?.chain || []).map((c) => c.host).join('>') === 'short-link.test>hop-a.test>hop-b.test', JSON.stringify(dv7b?.page?.chain));
+check('來源鏈：伺服器 302 轉址經過的每一站也記下來（起點不是已知短網址，所以算 3 站）', layerHas(dv7b, 'chain', /中間跳了 3 個網站/) && (dv7b?.page?.chain || []).map((c) => c.host).join('>') === 'short-link.test>hop-a.test>hop-b.test', JSON.stringify(dv7b?.page?.chain));
 await page.goto('https://my-handmade-shop.com/').catch(() => {});
 await settle(2500);
 const dv9 = await verdictOf(page);
@@ -835,7 +874,7 @@ await deepPopup.goto(`chrome-extension://${extId}/src/pages/popup.html?tabId=${a
 await settle(800);
 await deepPopup.click('details.deep summary').catch(() => {});
 const dpText = await deepPopup.textContent('#current');
-check('工具列視窗把判斷依據分層顯示，並列出這一頁的來源鏈', /來源/.test(dpText) && /這一頁的深層檢查/.test(dpText) && /messages\.google\.com → pay-fee-online\.com/.test(dpText), dpText.replace(/\s+/g, ' ').slice(0, 160));
+check('工具列視窗把判斷依據分層顯示，並列出這一頁的來源鏈', /你從哪裡點進來/.test(dpText) && /更多檢查結果/.test(dpText) && /messages\.google\.com → pay-fee-online\.com/.test(dpText), dpText.replace(/\s+/g, ' ').slice(0, 160));
 await deepPopup.screenshot({ path: path.join(SHOTS, '16-popup-layers.png'), fullPage: true });
 await deepPopup.close();
 
@@ -844,6 +883,14 @@ const opt = await context.newPage();
 await opt.goto(`chrome-extension://${extId}/src/pages/options.html`);
 await settle(600);
 await opt.screenshot({ path: path.join(SHOTS, '7-options.png'), fullPage: true });
+await opt.click('[data-setting="blockDanger"]');
+check('設定頁：關掉最重要的保護前會先問，沒確定就維持打開', (await opt.locator('.confirm').count()) === 1 && (await opt.isChecked('[data-setting="blockDanger"]')) && (await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings.blockDanger)) !== false);
+await opt.click('.confirm .btn:not(.primary)');
+await settle(300);
+check('設定頁：關掉之後不會還寫「正在保護你」', (await opt.textContent('#stateTitle')).includes('被關掉了'));
+await opt.click('#resetAll');
+await settle(300);
+check('設定頁：一鍵恢復成建議設定', (await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings.blockDanger)) === true && (await opt.textContent('#stateTitle')).includes('正在保護你'));
 
 await context.close();
 localServer.close();

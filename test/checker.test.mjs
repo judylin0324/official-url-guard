@@ -82,7 +82,7 @@ test('假停車費頁面（信用卡）', () => {
 test('假罰單頁面（轉帳）', () => {
   const v = page('https://traffic-fine.net/', { title: '交通違規罰鍰繳納', bodyText: '請於三日內轉帳至 (822) 1234-5678-9012 戶名：監理服務' });
   assert.equal(v.level, 'danger');
-  assert.ok(v.page.asks.includes('轉帳／匯款'));
+  assert.ok(v.page.asks.includes('轉帳'));
 });
 
 test('運動幣、健康幣、普發現金、抽獎', () => {
@@ -387,7 +387,7 @@ test('真實詐騙信：日本国税庁 e-Tax 退稅信', () => {
   assert.equal(r.items[0].level, 'danger');
   const text = r.items[0].reasons.map((x) => x.text).join('\n');
   assert.match(text, /nta\.go\.jp/);
-  assert.match(text, /看不見的字元/);           // Andr​oid、処‍理、送信専用⁠
+  assert.match(text, /看不見的字/);           // Andr​oid、処‍理、送信専用⁠
   assert.doesNotMatch(text, /點連結付款/);       // 「還付金のお支払い」是付錢給你，不是要你付款
   assert.doesNotMatch(text, /提供銀行帳戶/);     // 「口座番号…求めることは一切ありません」是否定句
 });
@@ -397,8 +397,8 @@ test('真實詐騙信：冒充中華電信的重複繳款退款信', () => {
   assert.equal(r.claim, '中華電信');
   assert.equal(r.items[0].level, 'danger');
   const text = r.items[0].reasons.map((x) => x.text).join('\n');
-  assert.match(text, /拆開、混入字元/);          // lChunghwalTelecom
-  assert.match(text, /電子報追蹤連結/);          // benchurl.com
+  assert.match(text, /拆開寫/);          // lChunghwalTelecom
+  assert.match(text, /看不出最後會連到哪裡/);          // benchurl.com
   assert.doesNotMatch(text, /提供信用卡資料/);   // 「請勿…提供密碼或完整的信用卡資料」是否定句
 });
 
@@ -471,7 +471,7 @@ test('偷傳卡號：還沒按送出就外傳 → 危險；送出時送到正規
   // 正規金流的程式在送出前就把卡號換成代碼（tokenize）是正常的
   const tok = page('https://my-handmade-shop.com/checkout', { title: '結帳', bodyText: '', fields: { card: true }, exfilLive: { host: 'api.stripe.com', beforeSubmit: true, kind: 'card' } });
   assert.notEqual(tok.level, 'danger');
-  assert.ok(tok.reasons.some((r) => /正規金流（Stripe）/.test(r.text)));
+  assert.ok(tok.reasons.some((r) => /專門處理刷卡的公司（Stripe）/.test(r.text)));
   // 驗證碼輸入完自動送出驗證是常見設計，不當成偷傳
   const otp = page('https://my-handmade-shop.com/login', { title: '登入', bodyText: '', fields: { otp: true }, exfilLive: { host: 'my-handmade-shop.com', beforeSubmit: true, kind: 'otp' } });
   assert.notEqual(otp.level, 'danger');
@@ -486,7 +486,7 @@ test('抄襲官網：結帳頁上的支付品牌 Logo 不算', () => {
 
 test('正規金流與自製刷卡表單', () => {
   const raw = page('https://my-handmade-shop.com/checkout', { title: '結帳', bodyText: '', fields: { card: true } });
-  assert.ok(raw.reasons.some((r) => /自己做的表單/.test(r.text)));
+  assert.ok(raw.reasons.some((r) => /直接交到這個網站手上/.test(r.text)));
   const gw = page('https://my-handmade-shop.com/checkout', { title: '結帳', bodyText: '', fields: {}, gateways: ['js.tappaysdk.com'] });
   assert.ok(gw.reasons.some((r) => /TapPay/.test(r.text)));
   assert.equal(gw.page.gateway, 'TapPay');
@@ -496,7 +496,7 @@ test('假的信用卡 3D 驗證頁', () => {
   const v = page('https://secure-verify-card.com/3ds', { title: '3D 驗證', bodyText: 'Verified by Visa 請輸入簡訊驗證碼完成交易', fields: { otp: true } });
   assert.equal(v.level, 'danger');
   const real = page('https://acs.cardinalcommerce.com/x', { title: '3D Secure', bodyText: 'Verified by Visa', fields: { otp: true } });
-  assert.notEqual(real.reasons[0] && real.reasons[0].text.includes('假的信用卡 3D'), true);
+  assert.notEqual(real.reasons[0] && real.reasons[0].text.includes('假的刷卡驗證頁'), true);
 });
 
 test('小額誘餌與正確繳費管道', () => {

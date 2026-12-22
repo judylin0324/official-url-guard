@@ -6,8 +6,9 @@ import { readFileSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildContext, assessMessage, assessPage, assessUrl, analyzeQr } from '../src/lib/checker.js';
-import { overallVerdict, worstItem } from '../src/lib/verdict.js';
+import { overallVerdict, worstItem, isPlainShop, messageVerdict } from '../src/lib/verdict.js';
 import { bundleEngine } from '../tools/build-engine.mjs';
+import { buildZip } from '../tools/build-zip.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
@@ -104,6 +105,45 @@ test('打包工具：直接執行會產生檔案（Windows 也一樣），最外
   assert.throws(() => bundleEngine(['src/lib/verdict.js', 'src/lib/verdict.js']), SyntaxError);
 });
 
+test('一般小店的結帳頁：語氣和詐騙警告分開；有任何嚴重線索就不算', () => {
+  const ctx = buildContext();
+  const shop = (url, extra = {}, text = '小小手作店 結帳 購物車 信用卡卡號 安全碼') => assessPage({ title: '結帳 - 小小手作店', bodyText: text, fields: { card: true, cvv: true }, ...extra }, ctx, assessUrl(url, ctx));
+  const v = shop('https://my-small-shop.com/');
+  assert.equal(v.level, 'caution');
+  assert.equal(isPlainShop(v), true);
+  assert.equal(isPlainShop(shop('https://smallshop.top/')), false, '可疑的結尾');
+  assert.equal(isPlainShop(shop('https://my-small-shop.com/', {}, '停車費 逾期未繳 信用卡卡號 結帳 訂單')), false, '停車費名義');
+  assert.equal(isPlainShop(assessPage({ title: '付款', bodyText: '付款 信用卡卡號', fields: { card: true } }, ctx, assessUrl('https://pay-center.net/', ctx))), false, '看不出是商店');
+});
+
+test('整則訊息的結論：查不出來不能說安全', () => {
+  const ctx = buildContext();
+  const say = (text) => messageVerdict(assessMessage(text, ctx));
+  assert.equal(say('【監理站】罰單逾期未繳，請繳納 https://mvdis-gov-tw.cc/pay').level, 'danger');
+  assert.equal(say('本期中獎號碼請到 https://www.einvoice.nat.gov.tw/ 查詢').level, 'official');
+  const unknown = say('活動報名表 https://happy-camp-signup.com/form 謝謝');
+  assert.match(unknown.title, /查不出來，先不要點/);
+  assert.match(say('媽我晚點回家').title, /看不出真假/);
+  for (const m of [unknown, say('媽我晚點回家')]) assert.ok(!/安全/.test(m.title + m.todo));
+});
+
+test('畫面文字不用一般人看不懂的詞', () => {
+  const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
+  const main = { 'web/template.html': read('web/template.html').split('<script>')[0], 'web/install.html': read('web/install.html') };
+  for (const f of ['popup', 'check', 'warning', 'welcome']) main[`src/pages/${f}.html`] = read(`src/pages/${f}.html`);
+  main['src/pages/options.html'] = read('src/pages/options.html').split('id="advanced"')[0];
+  for (const [f, s] of Object.entries(main)) for (const w of ['網域', '誤判', '漏判', '剪貼簿', '後綴', '轉址', '金流', '涉詐']) assert.ok(!strip(s).includes(w), `${f} 出現「${w}」`);
+  assert.ok(!strip(read('src/content/rescue.js').replace(/^\s*\/\/.*$/gm, '')).includes('165（免費'), '165 不是每支手機都免付費');
+});
+
+test('下載檔：檔案直接在最外層、檔名只用英文、manifest 引用的檔案都在', () => {
+  const { files } = buildZip();
+  assert.equal(files[0], 'manifest.json');
+  const m = JSON.parse(read('manifest.json'));
+  const need = [...m.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]), m.background.service_worker, m.action.default_popup, 'src/pages/welcome.html', 'src/pages/img/pin.png', ...Object.values(m.icons)];
+  for (const f of need) assert.ok(files.includes(f), f);
+});
+
 test('手機網頁：分享用 POST，名稱和 sw.js、網頁程式一致；文件不再建議把訊息放在 ?text=', () => {
   const manifest = JSON.parse(read('web/manifest.webmanifest'));
   assert.equal(manifest.share_target.method, 'POST');
@@ -112,5 +152,5 @@ test('手機網頁：分享用 POST，名稱和 sw.js、網頁程式一致；文
   assert.match(sw, new RegExp(`new URL\\('${manifest.share_target.action}', HOME\\)`));
   for (const f of [sw, page]) assert.match(f, /'oug-shared'/);
   assert.match(read('tools/build-web.mjs'), /<meta charset="utf-8">\\n<meta name="referrer" content="no-referrer">/);
-  for (const f of ['README.md', 'web/privacy.html']) assert.ok(!/official-url-guard\/\?text=/.test(read(f)), `${f} 還在建議用 ?text= 帶入訊息`);
+  for (const f of ['README.md', 'docs/TECHNICAL.md', 'web/privacy.html']) assert.ok(!/official-url-guard\/\?text=/.test(read(f)), `${f} 還在建議用 ?text= 帶入訊息`);
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>官網守門員設定</title>
+  <title>設定 - 官網守門員</title>
   <link rel="stylesheet" href="common.css">
   <style>
     main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
@@ -14,24 +14,37 @@
     section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
     section h2 { margin: 0 0 4px; font-size: 17px; }
     section > p { margin: 0 0 12px; color: var(--muted); }
-    .toggle { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+    .toggle { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
     .toggle:first-of-type { border-top: 0; }
-    .toggle input { margin-top: 5px; width: 16px; height: 16px; flex: none; }
-    .toggle small { display: block; color: var(--muted); }
+    .toggle input { margin-top: 3px; width: 20px; height: 20px; flex: none; }
+    .toggle b { font-size: 17px; }
+    .confirm { padding: 12px 14px; border-radius: 10px; background: var(--amber-bg); border: 1px solid var(--amber); margin: 0 0 10px 30px; }
+    .confirm p { margin: 0 0 8px; }
+    .toggle small { display: block; font-size: 15px; color: var(--muted); }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
-    textarea { min-height: 140px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+    textarea { min-height: 140px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
     .row input[type="url"] { flex: 1; min-width: 220px; }
-    .stat { font-size: 15px; font-weight: 700; }
+    .stat { font-size: 16px; font-weight: 700; }
     .saved { color: var(--green); font-weight: 600; }
     .err { color: var(--red); font-weight: 600; }
     details summary { cursor: pointer; font-weight: 600; }
     .cat { margin: 12px 0 4px; font-weight: 700; }
-    .site { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+    .site { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
     .site code { color: var(--muted); text-align: right; word-break: break-all; }
     ol { margin: 6px 0; padding-left: 20px; }
-    .sources { list-style: none; padding: 0; margin: 4px 0 8px; font-size: 13px; display: grid; gap: 4px; }
+    #advanced { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; background: var(--card); }
+    #advanced > summary { font-size: 17px; }
+    #advanced h3 { margin: 22px 0 4px; font-size: 16px; }
+    #advanced h3 + p { margin: 0 0 8px; color: var(--muted); }
+    #advanced > p { color: var(--muted); }
+    .mine { list-style: none; margin: 4px 0 14px; padding: 0; }
+    .mine li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); word-break: break-all; }
+    .mine .btn { flex: none; }
+    .good { border-color: var(--green); background: var(--green-bg); }
+    .off { border-color: var(--amber); background: var(--amber-bg); }
+    .sources { list-style: none; padding: 0; margin: 4px 0 8px; font-size: 14px; display: grid; gap: 4px; }
     .sources li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding: 3px 0; }
     .sources .ok { color: var(--green); white-space: nowrap; } .sources .bad { color: var(--red); white-space: nowrap; }
   </style>
@@ -41,87 +54,92 @@
     <header>
       <img src="../../icons/icon-128.png" alt="">
       <div>
-        <h1>官網守門員</h1>
-        <p>網頁可以做得跟官方一模一樣，但網址騙不了人。</p>
-        <p id="statsLine" class="saved"></p>
+        <h1>設定</h1>
+        <p>這些都已經幫你設定好了，<b>一般人不用改</b>，直接關掉這一頁就可以。</p>
       </div>
     </header>
 
+    <section class="good" id="stateBox">
+      <h2 id="stateTitle">✓ 官網守門員正在保護你</h2>
+      <p id="statsLine" hidden></p>
+      <div id="blStat">詐騙網站名單：檢查中…</div>
+      <div class="row"><button class="btn small" id="blUpdate">重新下載名單</button><span id="blMsg" role="status"></span></div>
+    </section>
+
     <section>
       <h2>保護功能</h2>
-      <label class="toggle"><input type="checkbox" data-setting="blockDanger"><span>攔截高風險網址<small>仿冒官方網址、165 涉詐網域等，連線前先顯示警告頁。</small></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="pageGuard"><span>付款／轉帳防護<small>網頁要你刷卡、轉帳、輸入簡訊驗證碼或網銀帳密，網址卻不是它自稱的機構時，跳出全頁警告。</small></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="showBanner"><span>可疑網站提示列<small>在頁面頂端提醒你確認網址。</small></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="markLinks"><span>標示網頁中的可疑連結<small>用虛線框標出可疑連結，以及「顯示的網址和實際連結不同」的連結。</small></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="rdap"><span>自動查詢網域註冊日期（選用）<small>剛註冊幾天的網域風險很高。開啟後，不在官方清單的網域名稱會自動送到 rdap.org 查詢（只送網域名稱，不送完整網址）。沒開也可以在警告畫面按「查註冊日期」，按了才查。</small></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="reportScreenshot"><span>通報時自動截圖存證<small>按「一鍵通報」時，把當下的網頁畫面存到下載資料夾的「官網守門員通報截圖」，通報或報案時可以附上。截圖只存在你的電腦。</small></span></label>
+      <p>建議全部打開。改了會自動儲存。</p>
+      <label class="toggle"><input type="checkbox" data-setting="blockDanger"><span><b>擋住詐騙網站</b><small>打開假冒的網址，或 165 公布的詐騙網站之前，先擋下來。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="pageGuard"><span><b>假的付款頁、登記頁，跳出大警告</b><small>網頁說自己是政府或銀行，要你刷卡、轉帳、填驗證碼，網址卻不對時，先警告你。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="showBanner"><span><b>不認識的網站要你付錢時，在上方提醒</b><small>一條黃色的提醒，不會擋住網頁。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="markLinks"><span><b>把網頁上可疑的連結框起來</b><small>紅框是很可能有詐騙，橘框是有可疑的地方。</small></span></label>
+      <div class="row"><button class="btn small" id="resetAll">全部恢復成建議設定</button><span id="setMsg" role="status"></span></div>
+    </section>
+
+    <section id="mineBox" hidden>
+      <h2>我設定過的網站</h2>
+      <div id="mine"></div>
     </section>
 
     <section>
-      <h2>裝置端 AI 判讀（實驗功能）</h2>
-      <p>用 Chrome 內建的 AI 模型（Gemini Nano）讀網頁，找出關鍵字抓不到的冒名寫法，例如簡稱、英文名稱、新的說法。模型在你的電腦上執行，網頁內容不會上傳。</p>
-      <label class="toggle"><input type="checkbox" data-setting="aiAssist"><span>使用裝置端 AI<small>只在網頁要你付款或輸入密碼、卻看不出它自稱是誰時才會用。AI 說的機構名稱必須在網頁上找得到，避免它憑空猜測。</small></span></label>
+      <h2>你的資料</h2>
+      <p style="margin:0">所有檢查都在你的電腦上做，不會把你看過的網站、打過的字交給任何人。會用到網路的只有：每天下載名單、重新讀取網頁本來就有的圖片和程式來檢查，以及你自己按「這個網站開多久了？」或「通報」的時候。<a href="https://judylin0324.github.io/official-url-guard/privacy.html" target="_blank" rel="noopener">看完整說明</a></p>
+    </section>
+
+    <details id="advanced">
+      <summary>進階設定（不用看也沒關係）</summary>
+      <p>給想自己調整的人。不確定的話，不要動。</p>
+
+      <label class="toggle"><input type="checkbox" data-setting="autoUpdateLists"><span><b>每天自動更新詐騙網站名單</b><small>只下載名單，不會送出你的瀏覽紀錄。也會順便看有沒有新版本。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="remoteOfficial"><span><b>每天自動更新官方網站名單</b><small>下載的名單要通過安全檢查才會採用，不然就沿用內建的。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="reportScreenshot"><span><b>通報時，把網頁拍下來存在電腦</b><small>存到「下載」資料夾裡的「官網守門員通報截圖」，通報或報案時可以附上。只存在你的電腦。</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="rdap"><span><b>自動查不認識的網站開了多久</b><small>詐騙網站常常才開幾天。打開後，不認識的網站會把網址的名稱（網域）送到 rdap.org 查詢，不送完整網址。平常沒打開也可以自己按「這個網站開多久了？」。</small></span></label>
+
+      <h3>用電腦裡的 AI 幫忙看（實驗功能）</h3>
+      <p>用 Chrome 內建的 AI（Gemini Nano）讀網頁，找出比較少見的假冒寫法。AI 在你的電腦上執行，網頁內容不會上傳。</p>
+      <label class="toggle"><input type="checkbox" data-setting="aiAssist"><span><b>使用電腦裡的 AI</b><small>只有網頁要你付錢或填密碼、卻看不出它自稱是誰時才會用。</small></span></label>
       <div class="stat" id="aiStat">檢查中…</div>
-      <div class="row"><button class="btn primary small" id="aiDownload" hidden>下載 AI 模型</button><span id="aiMsg" class="muted"></span></div>
-    </section>
+      <div class="row"><button class="btn small" id="aiDownload" hidden>下載 AI（檔案很大）</button><span id="aiMsg" class="muted" role="status"></span></div>
 
-    <section>
-      <h2>涉詐網域清單（165、TWNIC）</h2>
-      <p>政府與民間公開的詐騙網址清單。清單上的網站在連線前就會被攔下，連一個封包都不會送出。很多假投資網站取的是自己的名字，只能靠這份清單攔截。</p>
-      <div class="stat" id="blStat">尚未下載</div>
-      <label class="toggle"><input type="checkbox" data-setting="autoUpdateLists"><span>每天自動從公開來源更新（建議）<small>只下載清單檔案，不會傳送你的瀏覽紀錄。</small></span></label>
+      <h3>詐騙網站名單的來源</h3>
+      <p>165、TWNIC 等單位公開的詐騙網址。名單上的網站，連線之前就會被擋下來。</p>
       <ul id="blSources" class="sources"></ul>
-      <div class="row"><button class="btn primary small" id="blUpdate">立即更新</button><span id="blMsg" class="muted"></span></div>
-      <details style="margin-top:12px">
-        <summary>手動匯入或加入其他來源</summary>
-        <ol>
-          <li>手動匯入 CSV 或文字檔（例如從政府資料開放平臺下載的 <a href="https://data.gov.tw/dataset/176455" target="_blank" rel="noopener">165反詐騙諮詢專線_遭停止解析涉詐網站</a>）：<input type="file" id="blFile" accept=".csv,.txt,text/csv,text/plain"></li>
-          <li>其他清單下載網址（每天一起更新）：
-            <div class="row"><input type="url" id="feedUrl" placeholder="https://…（CSV 或一行一個網域）"><button class="btn small" id="feedSave">儲存並更新</button></div>
-          </li>
-        </ol>
-        <div class="muted" id="manualStat"></div>
-      </details>
-      <h3 style="margin:16px 0 4px;font-size:15px">165 詐騙 LINE ID（選用）</h3>
-      <p class="muted" style="margin:0 0 6px">匯入後，加好友連結或網頁上出現清單裡的 LINE ID 就會警告。資料來源：政府資料開放平臺「165反詐騙諮詢專線_詐騙LINE ID」。</p>
+      <ol>
+        <li>自己匯入名單檔案（CSV 或文字檔，例如政府資料開放平臺的 <a href="https://data.gov.tw/dataset/176455" target="_blank" rel="noopener">165 反詐騙諮詢專線_遭停止解析涉詐網站</a>）：<input type="file" id="blFile" aria-label="選擇詐騙網站名單檔案" accept=".csv,.txt,text/csv,text/plain"></li>
+        <li>其他名單的下載網址（每天一起更新）：
+          <div class="row"><input type="url" id="feedUrl" aria-label="其他名單的下載網址" placeholder="https://…（CSV，或一行一個網址）"><button class="btn small" id="feedSave">儲存並更新</button></div>
+        </li>
+      </ol>
+      <div class="muted" id="manualStat"></div>
+
+      <h3>165 詐騙 LINE 帳號名單</h3>
+      <p>匯入後，加好友連結或網頁上出現名單裡的 LINE 帳號就會警告。來源：政府資料開放平臺「165反詐騙諮詢專線_詐騙LINE ID」。</p>
       <div class="stat" id="liStat">尚未匯入</div>
-      <div class="row"><input type="file" id="liFile" accept=".csv,.txt,text/csv,text/plain"></div>
-      <div id="liMsg" class="muted"></div>
-    </section>
+      <div class="row"><input type="file" id="liFile" aria-label="選擇詐騙 LINE 帳號名單檔案" accept=".csv,.txt,text/csv,text/plain"></div>
+      <div id="liMsg" role="status"></div>
 
-    <section>
-      <h2>自訂清單</h2>
-      <p>一行一個網域，例如 <code>example.com.tw</code>（包含它所有的子網域）。</p>
+      <h3>自己編輯網站名單</h3>
+      <p>一行一個，例如 <code>example.com.tw</code>（底下所有的網址都算）。</p>
       <div class="grid2">
-        <label>信任清單（視為官方網站）<textarea id="trusted" spellcheck="false"></textarea></label>
-        <label>封鎖清單（一律攔截）<textarea id="blocked" spellcheck="false"></textarea></label>
+        <label>不要檢查的網站<textarea id="trusted" spellcheck="false"></textarea></label>
+        <label>都要擋住的網站<textarea id="blocked" spellcheck="false"></textarea></label>
       </div>
-      <div class="row"><button class="btn primary" id="saveLists">儲存清單</button><span id="listMsg"></span></div>
-    </section>
+      <div class="row"><button class="btn primary small" id="saveLists">儲存名單</button><span id="listMsg" role="status"></span></div>
 
-    <section>
-      <h2>一鍵通報</h2>
-      <p>按下「一鍵通報」時，會開啟這個通報網站、自動填入可疑網址（若網站欄位可辨識），並把完整說明複製到剪貼簿。</p>
+      <h3>按「通報」時要打開哪個網站</h3>
+      <p>預設是政府的「網路詐騙通報查詢網」。</p>
       <div class="row">
-        <input type="url" id="reportUrl">
+        <input type="url" id="reportUrl" aria-label="通報網站的網址">
         <button class="btn small" id="reportSave">儲存</button>
         <button class="btn small" id="reportReset">恢復預設</button>
       </div>
-      <div id="reportMsg" class="muted"></div>
-    </section>
+      <div id="reportMsg" role="status"></div>
 
-    <section>
-      <h2>官方網站清單</h2>
-      <label class="toggle"><input type="checkbox" data-setting="remoteOfficial"><span>每天從專案網站更新官方網站清單<small>修正誤判、新增機構不用等插件改版。下載的清單必須通過安全檢查（不能含涉詐網域、一次最多新增 300 個網域…），否則沿用內建版本。</small></span></label>
-      <p id="officialSource" class="muted" style="margin:0 0 8px"></p>
-      <p id="officialStat">這些網域會顯示為「官方網站」。<code>.gov.tw</code>、<code>.edu.tw</code>、<code>.mil.tw</code> 只有政府機關與學校能申請，也會自動視為可信。</p>
-      <details><summary>展開完整清單</summary><div id="officialList"></div></details>
-    </section>
-
-    <section>
-      <h2>隱私</h2>
-      <p>所有判斷都在你的電腦上完成，不會把瀏覽紀錄送到任何伺服器。唯一的例外是你主動開啟的「查詢網域註冊日期」，以及你自行設定的 165 清單下載網址。</p>
-    </section>
+      <h3>官方網站名單</h3>
+      <p id="officialSource"></p>
+      <p id="officialStat" class="muted">這些會顯示「這是官方網站」。<code>.gov.tw</code>、<code>.edu.tw</code>、<code>.mil.tw</code> 只有政府機關與學校能申請，也會自動算進去。</p>
+      <details><summary>看完整名單</summary><div id="officialList"></div></details>
+    </details>
   </main>
   <script type="module" src="options.js"></script>
 </body>

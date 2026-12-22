@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "官網守門員 - 假冒網站攔截",
   "short_name": "官網守門員",
-  "version": "0.10.0",
-  "description": "確認網址是不是官方網站。攔截假冒停車費、罰單、ETC、包裹、運動幣、抽獎等要你付款或轉帳的詐騙網頁，並可一鍵通報。",
+  "version": "0.11.0",
+  "description": "幫你看出假網站。假的繳費、領錢、登入網頁會先擋下來，並告訴你真的網站在哪裡。收到奇怪的簡訊或 LINE，也可以貼上來檢查。",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -69,6 +69,7 @@
         "src/adapters/message-sites.js",
         "src/content/hidden-links.js",
         "src/content/page-fields.js",
+        "src/content/rescue.js",
         "src/content.js"
       ],
       "css": [

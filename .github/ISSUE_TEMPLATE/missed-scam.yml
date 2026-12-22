@@ -1,4 +1,4 @@
-name: 回報漏判（詐騙網站沒有被警告）
+name: 沒抓到（遇到詐騙卻沒有警告）
 description: 遇到詐騙網站或詐騙訊息，但官網守門員沒有提醒
 title: "[漏判] "
 labels: ["漏判"]
@@ -31,12 +31,12 @@ body:
   - type: input
     id: verdict
     attributes:
-      label: 插件的判斷結果
+      label: 當時顯示的結果
   - type: textarea
     id: reasons
     attributes:
-      label: 插件列出的原因
+      label: 當時列出的原因
   - type: input
     id: version
     attributes:
-      label: 插件版本
+      label: 版本

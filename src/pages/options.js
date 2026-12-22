@@ -12,7 +12,8 @@ const DEFAULT_REPORT_URL = 'https://fraudbuster.digiat.org.tw/accessibility/inde
 function flash(el, text, ok = true) {
   el.textContent = text;
   el.className = ok ? 'saved' : 'err';
-  setTimeout(() => { el.textContent = ''; }, 6000);
+  clearTimeout(el._t);
+  if (ok) el._t = setTimeout(() => { el.textContent = ''; }, 8000); // 失敗的訊息留著，看得慢的人才來得及讀
 }
 
 async function getSettings() {
@@ -31,22 +32,22 @@ async function renderBlocklistStat() {
   const auto = (blocklist165 && blocklist165.domains) || [];
   const manual = (blocklistManual && blocklistManual.domains) || [];
   $('blStat').textContent = auto.length || manual.length
-    ? `已收錄 ${(auto.length + manual.length).toLocaleString()} 個涉詐網域` + (blocklist165 ? `（更新於 ${new Date(blocklist165.updatedAt).toLocaleString('zh-TW', { hour12: false })}）` : '')
-      + (blocklist165 && blocklist165.partial ? '。部分來源這次下載失敗，先沿用上次的資料' : '')
-    : '尚未下載，按「立即更新」取得清單';
+    ? `詐騙網站名單：${(auto.length + manual.length).toLocaleString()} 個網站` + (blocklist165 ? `（${new Date(blocklist165.updatedAt).toLocaleString('zh-TW', { dateStyle: 'short', timeStyle: 'short' })} 更新）` : '')
+      + (blocklist165 && blocklist165.partial ? '。有些來源這次下載失敗，先用上次的資料' : '')
+    : '詐騙網站名單：正在自動下載，要等一兩分鐘。等太久的話，按「重新下載名單」。';
   const status = new Map(((blocklist165 && blocklist165.sources) || []).map((r) => [r.id, r]));
   $('blSources').replaceChildren(...[FEED, ...LIST_SOURCES].map((src) => {
     const r = status.get(src.id);
     const text = !r ? '尚未更新'
       : !r.ok ? `無法下載（${r.error}）`
-        : r.viaFeed ? `${(r.count || 0).toLocaleString()} 筆（已包含在彙整清單）`
+        : r.viaFeed ? `${(r.count || 0).toLocaleString()} 筆（已包含在上面的名單）`
           : `${r.count.toLocaleString()} 筆`;
     return h('li', {}, [
       h('a', { href: src.page, target: '_blank', rel: 'noopener', text: src.name }),
       h('span', { class: !r ? 'muted' : r.ok ? 'ok' : 'bad', text }),
     ]);
   }));
-  $('manualStat').textContent = manual.length ? `手動匯入：${manual.length.toLocaleString()} 個網域（${blocklistManual.source}）` : '';
+  $('manualStat').textContent = manual.length ? `自己匯入：${manual.length.toLocaleString()} 個網站（${blocklistManual.source}）` : '';
 }
 
 async function runUpdate() {
@@ -54,8 +55,8 @@ async function runUpdate() {
   $('blUpdate').disabled = true;
   const r = await send({ type: 'update165' });
   $('blUpdate').disabled = false;
-  if (r && r.ok) flash($('blMsg'), `更新完成：${r.count.toLocaleString()} 個網域` + (r.removed ? `（已剔除 ${r.removed} 個官方或政府網域）` : ''));
-  else flash($('blMsg'), (r && r.error) || '更新失敗', false);
+  if (r && r.ok) flash($('blMsg'), `✓ 下載好了，${r.count.toLocaleString()} 個網站`);
+  else flash($('blMsg'), '下載失敗，可能是網路不通。其他檢查照常運作，晚一點再試就好。', false);
   renderBlocklistStat();
 }
 
@@ -70,12 +71,86 @@ function parseLines(text) {
   return { list: [...out].sort(), bad };
 }
 
+/** 建議設定：除了「自動查網站開多久」（會把網址名稱送出去），其他都打開 */
+const RECOMMENDED = (key) => key !== 'rdap';
+const OFF_WARNING = {
+  blockDanger: '關掉以後，點到詐騙網站不會再幫你擋下來。確定要關嗎？',
+  pageGuard: '關掉以後，假的付款頁、登記頁不會再跳出大警告。確定要關嗎？',
+};
+
+/** 我設定過的網站：一個一個列出來，可以直接改回來 */
+async function renderMine() {
+  const data = await chrome.storage.local.get(['userTrusted', 'userBlocked', 'knownShops']);
+  const groups = [['userTrusted', '不要檢查的網站（出現假的付款頁也不會警告）', '改回要檢查'], ['userBlocked', '都要擋住的網站', '不要再擋'], ['knownShops', '我認得的店（不再提醒）', '改回要提醒']]
+    .filter(([k]) => (data[k] || []).length);
+  $('mineBox').hidden = !groups.length;
+  $('mine').replaceChildren(...groups.flatMap(([key, title, undo]) => [
+    h('b', { text: title }),
+    h('ul', { class: 'mine' }, data[key].map((d) => h('li', {}, [d, h('button', {
+      class: 'btn small', text: undo, 'aria-label': `${undo}：${d}`,
+      onclick: async () => {
+        const cur = (await chrome.storage.local.get(key))[key] || [];
+        await chrome.storage.local.set({ [key]: cur.filter((x) => x !== d) });
+        await send({ type: 'syncRules' });
+      },
+    })]))),
+  ]));
+  $('trusted').value = (data.userTrusted || []).join('\n');
+  $('blocked').value = (data.userBlocked || []).join('\n');
+}
+
+/** 重要的保護被關掉時，不能還寫「正在保護你」 */
+async function renderState() {
+  const s = await getSettings();
+  const off = Object.keys(OFF_WARNING).some((k) => s[k] === false);
+  $('stateBox').className = off ? 'off' : 'good';
+  $('stateTitle').textContent = off ? '！有重要的保護被關掉了' : '✓ 官網守門員正在保護你';
+}
+
+async function renderStats() {
+  const { stats } = await chrome.storage.local.get('stats');
+  const n = stats ? (stats.url || 0) + (stats.page || 0) : 0;
+  $('statsLine').hidden = !n;
+  $('statsLine').textContent = n ? `已經幫你擋下 ${n} 次。` : '';
+}
+
 async function init() {
   const settings = await getSettings();
   document.querySelectorAll('[data-setting]').forEach((input) => {
     const key = input.dataset.setting;
-    input.checked = settings[key] !== undefined ? Boolean(settings[key]) : key !== 'rdap'; // 只有網域註冊日期查詢預設關閉
-    input.addEventListener('change', () => setSetting(key, input.checked));
+    input.checked = settings[key] !== undefined ? Boolean(settings[key]) : RECOMMENDED(key);
+    const save = async () => { await setSetting(key, input.checked); flash($('setMsg'), '✓ 已儲存'); };
+    input.addEventListener('change', () => {
+      const label = input.closest('.toggle');
+      const old = label.nextElementSibling;
+      if (old && old.classList.contains('confirm')) old.remove();
+      if (input.checked || !OFF_WARNING[key]) { save(); return; }
+      // 最重要的兩個功能，關掉前先問一次；沒按確定就維持打開
+      input.checked = true;
+      const box = h('div', { class: 'confirm', role: 'alert' }, [
+        h('p', { text: OFF_WARNING[key] }),
+        h('button', { class: 'btn small primary', text: '不要關', onclick: () => { box.remove(); input.focus(); } }), ' ',
+        h('button', { class: 'btn small', text: '還是要關掉', onclick: () => { input.checked = false; box.remove(); save(); } }),
+      ]);
+      label.after(box);
+    });
+  });
+  $('resetAll').addEventListener('click', async () => {
+    const now = await getSettings();
+    document.querySelectorAll('[data-setting]').forEach((input) => { input.checked = RECOMMENDED(input.dataset.setting); now[input.dataset.setting] = input.checked; });
+    document.querySelectorAll('.confirm').forEach((x) => x.remove());
+    await chrome.storage.local.set({ settings: now });
+    flash($('setMsg'), '✓ 已經恢復成建議設定');
+  });
+  await renderMine();
+  await renderState();
+  // 背景下載好名單、或在別的視窗改了設定，這一頁要跟著更新
+  chrome.storage.onChanged.addListener((c, area) => {
+    if (area !== 'local') return;
+    if (c.blocklist165 || c.blocklistManual) renderBlocklistStat();
+    if (c.userTrusted || c.userBlocked || c.knownShops) renderMine();
+    if (c.stats) renderStats();
+    if (c.settings) renderState();
   });
 
   // 165 清單
@@ -87,11 +162,11 @@ async function init() {
     const parsed = parseDomainList(await file.text());
     const { kept, removed } = sanitizeDomains(parsed, buildContext());
     if (!kept.length) {
-      flash($('blMsg'), '檔案裡找不到網域，請確認是涉詐網站的 CSV 或一行一個網域的文字檔', false);
+      flash($('blMsg'), '檔案裡找不到網址，請確認是詐騙網站名單的 CSV，或一行一個網址的文字檔', false);
       return;
     }
     await chrome.storage.local.set({ blocklistManual: { domains: kept, updatedAt: Date.now(), source: file.name } });
-    flash($('blMsg'), `匯入完成：${kept.length.toLocaleString()} 個網域` + (removed.length ? `（已剔除 ${removed.length} 個官方或政府網域）` : ''));
+    flash($('blMsg'), `✓ 匯入完成：${kept.length.toLocaleString()} 個網站` + (removed.length ? `（拿掉了 ${removed.length} 個官方或政府網站）` : ''));
     renderBlocklistStat();
   });
   $('blUpdate').addEventListener('click', runUpdate);
@@ -106,7 +181,7 @@ async function init() {
   const renderLineStat = async () => {
     const { lineIds165 } = await chrome.storage.local.get('lineIds165');
     $('liStat').textContent = lineIds165 && lineIds165.ids && lineIds165.ids.length
-      ? `已匯入 ${lineIds165.ids.length.toLocaleString()} 個詐騙 LINE ID（更新於 ${new Date(lineIds165.updatedAt).toLocaleString('zh-TW', { hour12: false })}）`
+      ? `已匯入 ${lineIds165.ids.length.toLocaleString()} 個詐騙 LINE 帳號（更新於 ${new Date(lineIds165.updatedAt).toLocaleString('zh-TW', { hour12: false })}）`
       : '尚未匯入';
   };
   await renderLineStat();
@@ -120,16 +195,9 @@ async function init() {
     renderLineStat();
   });
 
-  // 統計
-  const { stats } = await chrome.storage.local.get('stats');
-  if (stats && (stats.url || stats.page)) {
-    $('statsLine').textContent = `已幫你攔下 ${stats.url || 0} 個可疑網址、${stats.page || 0} 個假冒付款頁`;
-  }
+  await renderStats();
 
   // 自訂清單
-  const { userTrusted = [], userBlocked = [] } = await chrome.storage.local.get(['userTrusted', 'userBlocked']);
-  $('trusted').value = userTrusted.join('\n');
-  $('blocked').value = userBlocked.join('\n');
   $('saveLists').addEventListener('click', async () => {
     const t = parseLines($('trusted').value), b = parseLines($('blocked').value);
     const blockedSet = new Set(b.list);
@@ -138,7 +206,7 @@ async function init() {
     $('trusted').value = trusted.join('\n');
     $('blocked').value = b.list.join('\n');
     const bad = [...t.bad, ...b.bad];
-    flash($('listMsg'), bad.length ? `已儲存，但這幾行不是有效網域：${bad.slice(0, 3).join('、')}` : '已儲存', !bad.length);
+    flash($('listMsg'), bad.length ? `已儲存，但這幾行看不懂，沒有存進去：${bad.slice(0, 3).join('、')}` : '✓ 已儲存', !bad.length);
   });
 
   // 通報網址
@@ -160,11 +228,11 @@ async function init() {
   const { officialRemoteStatus } = await chrome.storage.local.get('officialRemoteStatus');
   if (st && st.officialSource) {
     const o = st.officialSource;
-    $('officialSource').textContent = `目前使用線上版本（${new Date(o.generatedAt).toLocaleDateString('zh-TW')} 發布，比內建版本新增 ${o.addedCount} 個、移除 ${o.removedCount} 個網域）`;
+    $('officialSource').textContent = `目前用的是 ${new Date(o.generatedAt).toLocaleDateString('zh-TW')} 發布的線上名單（比內建的多 ${o.addedCount} 個、少 ${o.removedCount} 個）`;
   } else if (officialRemoteStatus && !officialRemoteStatus.ok) {
-    $('officialSource').textContent = `目前使用內建版本（線上版本未採用：${officialRemoteStatus.error}）`;
+    $('officialSource').textContent = `目前用內建的名單（線上名單沒有採用：${officialRemoteStatus.error}）`;
   } else {
-    $('officialSource').textContent = '目前使用內建版本';
+    $('officialSource').textContent = '目前用內建的名單';
   }
 
   // 官方清單
@@ -174,7 +242,7 @@ async function init() {
     byCat.get(s.category).push(s);
   }
   const domainCount = OFFICIAL_SITES.reduce((n, s) => n + s.domains.length, 0);
-  $('officialStat').prepend(`共 ${OFFICIAL_SITES.length} 個機構、${domainCount} 個網域。`);
+  $('officialStat').prepend(`共 ${OFFICIAL_SITES.length} 個機構、${domainCount} 個網址。`);
   const list = $('officialList');
   for (const [cat, sites] of byCat) {
     list.append(h('div', { class: 'cat', text: cat }));
@@ -184,10 +252,10 @@ async function init() {
 
 // 裝置端 AI 狀態與模型下載（模型很大，只在使用者按下按鈕時才下載）
 const AI_TEXT = {
-  unsupported: '這台電腦的 Chrome 沒有內建 AI（需要較新版本的 Chrome 與足夠的硬體）。其他防護照常運作。',
-  unavailable: '這台電腦目前無法使用 Chrome 內建 AI（可能是硬體、儲存空間或 Chrome 設定的限制）。其他防護照常運作。',
-  downloadable: '模型還沒下載（檔案很大，約需數 GB 空間）。按下方按鈕下載後就會自動使用。',
-  downloading: '模型下載中，完成後就會自動使用。',
+  unsupported: '這台電腦沒有內建 AI，沒關係，其他保護照常運作。',
+  unavailable: '這台電腦不能用內建 AI，沒關係，其他保護照常運作。',
+  downloadable: 'AI 還沒下載（檔案很大，需要好幾 GB 空間）。沒下載也沒關係，其他保護照常運作。',
+  downloading: 'AI 下載中，完成後就會自動使用。',
   available: '✓ 可以使用。',
 };
 async function renderAi(fresh) {

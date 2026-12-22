@@ -8,14 +8,14 @@ export const PRIVACY_URL = PROJECT.pages + 'privacy.html#line';
 export const WEB_URL = PROJECT.pages;
 
 const COLOR = { danger: '#C62828', caution: '#E65100', platform: '#E65100', unknown: '#546E7A', official: '#2E7D32', gov: '#2E7D32' };
-const SEAL = { danger: '⚠ 高度疑似詐騙', caution: '! 有可疑特徵', platform: '! 請小心', unknown: '? 無法確認', official: '✓ 官方網站', gov: '✓ 政府／學術網域' };
+const SEAL = { danger: '✕ 很可能是詐騙', caution: '! 有可疑的地方', platform: '! 誰都能做的網頁', unknown: '? 我們不認識這個網站', official: '✓ 官方網站', gov: '✓ 政府或學校的網站' };
 const ADVICE = {
-  danger: '請不要點開，也不要輸入任何資料。',
-  caution: '先別輸入任何資料，改從官方 App 或自己輸入官方網址查詢。',
-  platform: '這是官方平台，但上面的內容任何人都能建立（例如 Google 表單），不能代表任何機構。',
-  unknown: '不在官方網站清單中。不代表是詐騙，也不代表安全；要付款或輸入資料前，請自己輸入官方網址進入。',
-  official: '連結本身是官方網站。仍要留意訊息是不是要你轉帳或提供驗證碼。',
-  gov: '連結是政府或學術機構網域。仍要留意訊息是不是要你轉帳或提供驗證碼。',
+  danger: '不要點開，也不要填任何資料。',
+  caution: '先不要付錢，也不要填卡號、身分證或密碼。',
+  platform: '這種網頁誰都能做（例如 Google 表單），不是官方網頁。不要在裡面填卡號、身分證或密碼。',
+  unknown: '不代表有問題，也不代表安全。要付錢或填資料之前，先確認清楚，或打 165 問。',
+  official: '網址是對的。但如果訊息叫你轉帳或給驗證碼，還是不要照做。',
+  gov: '網址是對的。但如果訊息叫你轉帳或給驗證碼，還是不要照做。',
 };
 const WARN = new Set(['danger', 'caution', 'platform']);
 
@@ -39,7 +39,7 @@ export function packData(a, k, url, claim = '') {
 
 /** 正式通報用的文字（貼到網詐通報查詢網；最多 1000 字） */
 export function reportText(v) {
-  const lines = ['【可疑詐騙網址通報】', `網址：${publicUrl(v.url)}`, `實際網域：${v.registrable || v.host}`];
+  const lines = ['【可疑詐騙網址通報】', `網址：${publicUrl(v.url)}`, `真正的網站：${v.registrable || v.host}`];
   lines.push(`發現時間：${new Date().toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei' })}`);
   if (v.via) lines.push(`來源短網址：${v.via}`);
   if (v.impersonating) lines.push(`疑似冒充：${v.impersonating.name}${v.impersonating.domain ? `（官方網址為 ${v.impersonating.domain}）` : ''}`);
@@ -72,13 +72,13 @@ export function verdictBubble(v, { botUrl = '' } = {}) {
   body.push({ type: 'box', layout: 'vertical', spacing: 'xs', contents: [
     t('網址', { size: 'xs', color: '#6B7280' }),
     t(host, { size: 'md', weight: 'bold', color: '#111827' }),
-    ...(v.registrable && host !== v.registrable && host.endsWith(v.registrable) ? [t(`真正的網域是「${v.registrable}」`, { size: 'xs', color: '#6B7280' })] : []),
+    ...(v.registrable && host !== v.registrable && host.endsWith(v.registrable) ? [t(`其實會連到「${v.registrable}」`, { size: 'xs', color: '#6B7280' })] : []),
   ] });
   if (v.match && ['official', 'gov'].includes(level)) body.push(t(v.match.name, { size: 'sm', color: '#2E7D32', weight: 'bold' }));
   if (imp && WARN.has(level)) {
     body.push({ type: 'box', layout: 'vertical', backgroundColor: '#FFF4E5', cornerRadius: '8px', paddingAll: '10px', contents: [
-      t(`看起來在冒充「${imp.name}」。`, { size: 'sm', weight: 'bold', color: '#7C2D12' }),
-      t(imp.domain ? `真正的官方網址是 ${imp.domain}` : (imp.hint || '請改從官方網站或 App 查詢'), { size: 'sm', color: '#7C2D12' }),
+      t(`它在假裝是「${imp.name}」。`, { size: 'sm', weight: 'bold', color: '#7C2D12' }),
+      t(imp.domain ? `真的網址是 ${imp.domain}` : (imp.hint || '請改從官方網站或 App 查詢'), { size: 'sm', color: '#7C2D12' }),
     ] });
   }
   const reasons = (v.reasons || []).filter((r) => (WARN.has(level) ? r.weight > 0 : true)).slice(0, 3);
@@ -101,12 +101,12 @@ export function verdictBubble(v, { botUrl = '' } = {}) {
 
   const footer = [];
   if (WARN.has(level)) {
-    footer.push(btn({ type: 'postback', label: '一鍵通報這個網址', data: packData('rep', 'scam', v.url, imp && imp.name), displayText: '一鍵通報' }, { style: 'primary', color: '#C62828' }));
-    if (imp && imp.url) footer.push(btn({ type: 'uri', label: `前往${imp.name}官網`, uri: imp.url }, { style: 'secondary' }));
-    footer.push(btn({ type: 'uri', label: '傳給親友提醒', uri: lineShare(shareText(v, botUrl)) }, { style: 'secondary' }));
-    footer.push(btn({ type: 'postback', label: '這是正常網站？回報誤判', data: packData('rep', 'fp', v.url), displayText: '回報誤判' }, { style: 'link' }));
+    footer.push(btn({ type: 'postback', label: '通報這個網址', data: packData('rep', 'scam', v.url, imp && imp.name), displayText: '通報這個網址' }, { style: 'primary', color: '#C62828' }));
+    if (imp && imp.url) footer.push(btn({ type: 'uri', label: `到真的${imp.name}網站`, uri: imp.url }, { style: 'secondary' }));
+    footer.push(btn({ type: 'uri', label: '傳給家人提醒他們', uri: lineShare(shareText(v, botUrl)) }, { style: 'secondary' }));
+    footer.push(btn({ type: 'postback', label: '這網站沒問題，擋錯了', data: packData('rep', 'fp', v.url), displayText: '這網站沒問題，擋錯了' }, { style: 'link' }));
   } else if (level === 'unknown') {
-    footer.push(btn({ type: 'postback', label: '這是詐騙？一鍵回報', data: packData('rep', 'miss', v.url), displayText: '回報這是詐騙' }, { style: 'secondary' }));
+    footer.push(btn({ type: 'postback', label: '這是詐騙，卻沒抓到', data: packData('rep', 'miss', v.url), displayText: '這是詐騙，卻沒抓到' }, { style: 'secondary' }));
     footer.push(btn({ type: 'uri', label: '撥打 165 詢問', uri: 'tel:165' }, { style: 'link' }));
   }
   return {
@@ -144,7 +144,7 @@ export function resultMessages(r, { botUrl = '' } = {}) {
     out.push({ type: 'flex', altText: altTextFor(r), contents: bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles } });
   }
   if (r.notes.length) {
-    const head = r.items.length ? '這則訊息還有這些警訊：' : r.severe ? '⚠ 這則訊息很可能是詐騙：' : '訊息裡沒有網址，但有詐騙常見的話術：';
+    const head = r.items.length ? '這則訊息還有這些警訊：' : r.severe ? '⚠ 這則訊息很可能是詐騙：' : '訊息裡沒有網址，但有詐騙常見的說法：';
     out.push({ type: 'text', text: clip(`${head}\n${r.notes.slice(0, 5).map((n) => `・${n}`).join('\n')}\n\n不確定的話，請先撥 165 反詐騙專線確認。`, 2000) });
   } else if (r.noUrl && !r.qr) {
     out.push({ type: 'text', text: '這則訊息裡沒有網址，我沒辦法判斷真假。\n\n只要對方要你轉帳、提供驗證碼、打電話或加 LINE，都請先撥 165 確認。\n\n想檢查網址，可以把整則訊息（含連結）轉傳或貼給我。' });
@@ -174,18 +174,18 @@ export function groupWarning(r, { quoteToken, botUrl = '' } = {}) {
   return msgs;
 }
 
-/** 按下「一鍵通報」之後：記錄結果＋兩步完成正式通報 */
+/** 按下「通報這個網址」之後：記錄結果＋兩步完成正式通報 */
 export function reportReceived(kind, v, { stored, duplicate }) {
   const host = v.registrable || v.host || '';
   if (kind === 'fp') {
     return withQuickReply([{ type: 'text', text: duplicate
-      ? `你之前已經回報過「${host}」被誤判了，謝謝！維護者確認後會修正。`
-      : `謝謝你的回報！${stored ? '已經記錄下來，' : ''}維護者會確認「${host}」是不是被誤判，修正後所有使用者都會自動更新。` }]);
+      ? `你之前已經回報過「${host}」被擋錯了，謝謝！我們確認後會修正。`
+      : `謝謝你的回報！${stored ? '已經記錄下來，' : ''}我們會確認「${host}」是不是真的擋錯了，再修正。` }]);
   }
   const intro = duplicate
     ? `你之前已經通報過「${host}」了，謝謝！`
     : stored
-      ? `謝謝！「${host}」已經記錄下來。維護者會整理大家的通報，提供給 165 與網域管理單位。`
+      ? `謝謝！「${host}」已經記錄下來。我們會整理大家的通報，提供給 165 等單位。`
       : '謝謝你的通報！';
   const bubble = {
     type: 'bubble',
@@ -240,7 +240,7 @@ export function helpMessages({ botUrl = '', imageQr = false } = {}) {
     '',
     '【保護家人】把我加進家族群組，有人貼出詐騙連結時我會自動提醒。',
     '',
-    '檢查結果卡片上有「一鍵通報」，按了就會記錄，並教你兩步向政府通報。',
+    '檢查結果下面有「通報這個網址」，按了會教你兩步向政府通報。',
     botUrl ? `\n分享給親友：${botUrl}` : '',
     '有疑問請撥 165 反詐騙專線。',
   ].filter((x) => x !== '').join('\n') }]);
@@ -255,8 +255,8 @@ export function privacyMessages() {
     '【隱私說明】',
     '・你傳給我的訊息只用來檢查，檢查完就丟掉，不會儲存，也不會給任何人看。',
     '・在群組裡，我讀取訊息只為了找連結，同樣不儲存。',
-    '・你按「一鍵通報」或「回報誤判」時，只記錄網址（不含查詢參數）和次數，用來整理給 165 與修正判斷；不會記錄你是誰（只存無法還原的代號，避免重複計算）。',
-    '・遇到短網址時，我只向短網址服務詢問它會轉到哪裡，不會打開最後的網站。',
+    '・你按「通報這個網址」或「擋錯了」時，只記錄網址（? 後面的部分會拿掉）和次數，用來整理給 165 和修正；不會記錄你是誰（只存查不回本人的代號，避免重複計算）。',
+    '・遇到短網址時，我只問短網址公司它會連到哪裡，不會打開那個網站。',
     `完整說明：${PRIVACY_URL}`,
   ].join('\n') }]);
 }
@@ -266,7 +266,7 @@ export function howToReportMessages() {
     type: 'bubble',
     body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '14px', contents: [
       t('怎麼通報詐騙', { weight: 'bold', size: 'lg', color: '#111827' }),
-      t('把可疑的訊息或網址轉傳給我，檢查結果卡片上有「一鍵通報」：按一下就會記錄，並幫你準備好通報內容。', { size: 'sm', color: '#374151' }),
+      t('把可疑的訊息或網址轉傳給我，檢查結果下面有「通報這個網址」：按一下就會幫你準備好通報內容。', { size: 'sm', color: '#374151' }),
       t('也可以直接到政府的網詐通報查詢網通報，或撥打 165 反詐騙專線。', { size: 'sm', color: '#374151' }),
       t('已經被騙或付了錢，請立刻撥打 165 或 110，並保留對話紀錄與轉帳證明。', { size: 'xs', color: '#B91C1C' }),
     ] },

@@ -1,7 +1,7 @@
 // 用公開的真實資料評估判斷規則（不匯入任何清單，只看規則本身抓得到多少）
 // 用法：node tools/eval-real.mjs <資料夾> [--examples]
 //
-// 資料夾內需要（取得方式見 README「用真實資料評估」）：
+// 資料夾內需要（取得方式見 docs/TECHNICAL.md「用真實資料評估」）：
 //   twnic.json      TWNIC 停止解析詐騙網域（github.com/lf94878964/Taiwan-Blocked-Domains 的 taiwan_blocked_domain.json）
 //   gamble.csv      165 假投資（博弈）網站（github.com/g0v-data/165-data）
 //   crux-tw.csv.gz  Chrome 台灣熱門網站（github.com/InternetHealthReport/crux-top-lists-country 的 data/country/tw/*.csv.gz）

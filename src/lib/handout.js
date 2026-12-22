@@ -113,7 +113,7 @@ export function handoutRows(now = new Date()) {
   return { asOf: liveHandouts.asOf, rows };
 }
 
-/** 這一筆在 now 這天的狀態（不會在資料過期後還說「還沒開放」） */
+/** 這一筆在 now 這天的狀態（不會在資料過期後還說「還沒開始」） */
 export function handoutStatus(item, now = new Date()) {
   const day = new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10); // 台灣日期
   if (item.closes && day > item.closes) return { key: 'closed', text: '已截止' };
@@ -122,7 +122,9 @@ export function handoutStatus(item, now = new Date()) {
   if (item.status === 'yearly') return { key: 'check', text: '每年例行，日期請問公所' };
   if (item.status === 'void') return { key: 'notyet', text: '沒有核定，領不到' };
   if (item.notBefore && day >= item.notBefore) return { key: 'check', text: '可能已開始，請到官網確認' };
-  return item.status === 'announced' ? { key: 'notyet', text: '已公告，還沒開始' } : { key: 'notyet', text: '還沒開放' };
+  if (item.status === 'announced') return { key: 'notyet', text: '已公告，還沒開始' };
+  // 地方的規劃還要議會通過，不能寫得像是一定會發
+  return { key: 'notyet', text: item.scope === 'local' ? '還沒通過，不一定會發' : '還沒開始發' };
 }
 
 /**

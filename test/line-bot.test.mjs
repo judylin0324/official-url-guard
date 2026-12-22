@@ -81,16 +81,16 @@ test('LINE 機器人：簽章錯誤拒絕；LINE 後台的 Verify（空事件）
   assert.equal(replies.length, before);
 });
 
-test('LINE 機器人：轉傳假監理站簡訊 → 危險卡片，有一鍵通報、前往官網、傳給親友、回報誤判', async () => {
+test('LINE 機器人：轉傳假監理站簡訊 → 危險卡片，有通報、到真的網站、傳給家人、回報擋錯了', async () => {
   const msgs = await send(textEvent(SCAM_SMS), env());
   const flex = msgs.find((m) => m.type === 'flex');
   assert.ok(flex, '要有結果卡片');
-  assert.match(flex.altText, /高度疑似詐騙：mvdis-gov-tw\.cc（冒充監理服務網/);
-  assert.match(textsOf(flex), /真正的官方網址是 mvdis\.gov\.tw/);
+  assert.match(flex.altText, /很可能是詐騙：mvdis-gov-tw\.cc（冒充監理服務網/);
+  assert.match(textsOf(flex), /真的網址是 mvdis\.gov\.tw/);
   const acts = actionsOf(flex);
   const rep = acts.find((a) => a.type === 'postback' && a.data.startsWith('a=rep&k=scam'));
-  assert.ok(rep && rep.displayText === '一鍵通報');
-  assert.ok(acts.some((a) => a.type === 'uri' && /mvdis\.gov\.tw/.test(a.uri) && /官網/.test(a.label)));
+  assert.ok(rep && rep.displayText === '通報這個網址');
+  assert.ok(acts.some((a) => a.type === 'uri' && /mvdis\.gov\.tw/.test(a.uri) && /到真的/.test(a.label)));
   const share = acts.find((a) => a.type === 'uri' && a.uri.startsWith('https://line.me/R/share?text='));
   const shareText = decodeURIComponent(share.uri.split('text=')[1]);
   assert.match(shareText, /mvdis-gov-tw\[\.\]cc/, '分享給親友的網址要拆開，避免誤點');
@@ -103,7 +103,7 @@ test('LINE 機器人：一般訊息、官方網址、說明與隱私指令', asy
   const e = env();
   assert.match(textsOf(await send(textEvent('媽，我今天會晚一點回家，晚餐不用等我'), e)), /沒有網址，我沒辦法判斷真假/);
   const official = await send(textEvent('本期統一發票中獎號碼已公布，請到 https://www.einvoice.nat.gov.tw/ 查詢。'), e);
-  assert.match(textsOf(official), /✓ (官方網站|政府／學術網域)/);
+  assert.match(textsOf(official), /✓ (官方網站|政府或學校的網站)/);
   assert.ok(!actionsOf(official).some((a) => a.type === 'postback' && /k=scam/.test(a.data)), '官方網站不顯示通報按鈕');
   assert.match(textsOf(await send(textEvent('說明'), e)), /怎麼用[\s\S]*轉寄/);
   assert.match(textsOf(await send(textEvent('隱私'), e)), /不會儲存/);
@@ -121,7 +121,7 @@ test('LINE 機器人：短網址先問出真正的目的地再判斷（不連到
   requests.length = 0;
   const msgs = await send(textEvent('[臺北市停車管理工程處] 您的車輛停車費尚未繳納，請盡速繳費 https://reurl.cc/aBc123'), env());
   const flex = msgs.find((m) => m.type === 'flex');
-  assert.match(flex.altText, /高度疑似詐騙/);
+  assert.match(flex.altText, /很可能是詐騙/);
   assert.match(textsOf(flex), /www\.mvdis\.gov\.tw\.pay-fine\.top/);
   assert.match(textsOf(flex), /短網址 reurl\.cc\/aBc123 實際連到這裡/);
   const shortReq = requests.find((r) => r.url === 'https://reurl.cc/aBc123');
@@ -129,7 +129,7 @@ test('LINE 機器人：短網址先問出真正的目的地再判斷（不連到
   assert.ok(!requests.some((r) => r.url.includes('pay-fine.top')), '不能連到詐騙網站');
   // 轉到官方網站的短網址
   const ok = await send(textEvent('包裹查詢 https://bit.ly/ok-post'), env());
-  assert.match(textsOf(ok), /✓ (官方網站|政府／學術網域)/);
+  assert.match(textsOf(ok), /✓ (官方網站|政府或學校的網站)/);
 });
 
 test('LINE 機器人：一鍵通報 → 記錄網域（不存使用者 ID）、複製通報內容、開啟網詐通報網；同一人重複不重算', async () => {
@@ -155,7 +155,7 @@ test('LINE 機器人：一鍵通報 → 記錄網域（不存使用者 ID）、�
   const everything = JSON.stringify([...e.OUG_KV.m.entries()]);
   assert.ok(!everything.includes('Uuser1') && !everything.includes('Uuser2'), 'KV 裡不能有 LINE 使用者 ID');
   // 回報誤判
-  assert.match(textsOf(await send(postbackEvent(packData('rep', 'fp', 'https://www.example-shop.com.tw/cart'), user('Uuser3')), e)), /誤判/);
+  assert.match(textsOf(await send(postbackEvent(packData('rep', 'fp', 'https://www.example-shop.com.tw/cart'), user('Uuser3')), e)), /擋錯/);
   assert.equal((await e.OUG_KV.get('r:example-shop.com.tw', 'json')).fp, 1);
 });
 
@@ -238,7 +238,7 @@ test('LINE 機器人：開啟圖片功能時解出 QR Code 並判斷（PNG）', 
   requests.length = 0;
   const msgs = await send({ type: 'message', timestamp: Date.now(), source: user('Uimg'), replyToken: 'rti', message: { type: 'image', id: 'img-qr' } }, e);
   assert.match(textsOf(msgs), /QR Code 內容：https:\/\/www\.mvdis\.gov\.tw\.pay-fine\.top\/login/);
-  assert.match(msgs.find((m) => m.type === 'flex').altText, /高度疑似詐騙/);
+  assert.match(msgs.find((m) => m.type === 'flex').altText, /很可能是詐騙/);
   assert.ok(requests.some((r) => r.url.includes('/chat/loading/start')), '讀圖時顯示輸入中動畫');
   imageBytes = toPng(toRgba([[0, 1], [1, 0]], { scale: 40 }));
   assert.match(textsOf(await send({ type: 'message', timestamp: Date.now(), source: user('Uimg'), replyToken: 'rti2', message: { type: 'image', id: 'img-noqr' } }, e)), /找不到 QR Code/);

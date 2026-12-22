@@ -56,7 +56,7 @@ if (!sw) sw = await context.waitForEvent('serviceworker');
 const extId = new URL(sw.url()).host;
 const settle = (ms = 1800) => new Promise((r) => setTimeout(r, ms));
 await settle(1500);
-for (const p of context.pages()) if (p.url().includes('options.html')) await p.close();
+for (const p of context.pages()) if (p.url().includes('welcome.html')) await p.close();
 const page = await context.newPage();
 const tabIdOf = async (p) => sw.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u || t.pendingUrl === u)?.id, p.url());
 const verdictOf = async (p) => sw.evaluate(async (id) => (await chrome.storage.session.get('verdict:' + id))['verdict:' + id], await tabIdOf(p));
@@ -152,7 +152,7 @@ await sw.evaluate((t) => chrome.storage.session.set({ checkText: t }), '【財�
 await pay.goto(`chrome-extension://${extId}/src/pages/check.html?selection=1`);
 await settle(800);
 const chkText = await pay.textContent('main');
-check('右鍵檢查選取的訊息：整段一起判斷，不會因為第一個是官方網址就說沒事', /cash-apply-now\.net/.test(chkText) && /高度疑似詐騙/.test(chkText) && !/開啟 www\.mof/.test(chkText), chkText.replace(/\s+/g, ' ').slice(0, 140));
+check('右鍵檢查選取的訊息：整段一起判斷，不會因為第一個是官方網址就說沒事', /cash-apply-now\.net/.test(chkText) && /很可能是詐騙/.test(chkText) && !/開啟 www\.mof/.test(chkText), chkText.replace(/\s+/g, ' ').slice(0, 140));
 await pay.close();
 
 // 3. IP 封鎖

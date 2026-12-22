@@ -1,6 +1,6 @@
-<title>官網守門員簡訊檢查</title>
+<title>這則訊息是詐騙嗎？官網守門員</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="把可疑簡訊、LINE 訊息整段貼上，不用點開就能確認連結是不是官方網站。">
+<meta name="description" content="收到奇怪的簡訊或 LINE，複製起來貼上，就告訴你是不是詐騙。不用安裝，訊息不會傳出去。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -20,7 +20,7 @@
   --amber-bg: #fbf0dc;
   --action: #1c4f86;       /* 按鈕藍 */
   --action-ink: #ffffff;
-  --mark: #fff1a8;         /* 網域螢光標記 */
+  --mark: #fff1a8;         /* 真正的網站，用螢光筆標起來 */
   --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
   --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -39,7 +39,7 @@
 }
 * { box-sizing: border-box; }
 body {
-  background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 18px; line-height: 1.65;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 20px 40px;
 }
@@ -48,143 +48,175 @@ header { display: flex; flex-direction: column; gap: 4px; }
 h1 { font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 7vw, 34px); line-height: 1.2; margin: 0; letter-spacing: .02em; text-wrap: balance; }
 .lead { margin: 0; color: var(--ink-soft); }
 [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-label.cap { font-size: 13px; font-weight: 700; color: var(--ink-soft); letter-spacing: .04em; }
-textarea {
-  width: 100%; min-height: 128px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.6; color: var(--ink);
-  background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px;
+label.cap { font-size: 18px; font-weight: 700; }
+textarea, input[type="text"] {
+  width: 100%; font: inherit; font-size: 18px; line-height: 1.6; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--ink-soft); border-radius: 10px; padding: 10px 12px;
 }
-textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+textarea { min-height: 116px; resize: vertical; }
+::placeholder { color: var(--ink-soft); opacity: 1; }
+textarea:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 button, .btn {
-  font: inherit; font-weight: 700; border-radius: 10px; padding: 10px 16px; cursor: pointer; border: 1px solid var(--rule);
+  font: inherit; font-size: 18px; font-weight: 700; border-radius: 12px; padding: 10px 18px; min-height: 50px; cursor: pointer; border: 1px solid var(--ink-soft);
   background: var(--sheet); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
-button.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); flex: 1 1 160px; font-size: 17px; }
-.example-tag { font-size: 12px; color: var(--amber); font-weight: 700; }
-.hint { font-size: 13px; color: var(--ink-soft); margin: 0; }
+button.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); }
+button.big { width: 100%; font-size: 22px; min-height: 64px; }
+.linkbtn { border: 0; background: none; padding: 8px 0; min-height: 44px; font-size: 17px; font-weight: 400; color: var(--action); text-decoration: underline; justify-content: flex-start; text-align: left; }
+.hint { font-size: 16px; color: var(--ink-soft); margin: 0; }
+.warn { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--amber-bg); border: 1px solid var(--amber); }
 
-/* 判定卡 */
-#results { display: flex; flex-direction: column; gap: 14px; }
+/* 三個步驟 */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 38px 1fr; gap: 12px; align-items: start; font-size: 19px; line-height: 1.5; }
+.steps li::before { content: counter(s); width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--sheet); font-weight: 700; display: grid; place-items: center; }
+.steps span { padding-top: 3px; }
+
+/* 檢查結果：先一張大的結論，再列出訊息裡的每個連結 */
+#results { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 12px; }
 #results:empty { display: none; }
-.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 16px; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
-.card > .body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.demo { margin: 0; font-weight: 700; color: var(--amber); }
+.banner { border-radius: 14px; padding: 16px; border: 3px solid var(--rule); background: var(--sheet); display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; }
+.banner h2 { margin: 0; font-size: 24px; line-height: 1.35; }
+.banner p { grid-column: 1 / -1; margin: 0; font-size: 19px; line-height: 1.55; }
+.banner p.small { font-size: 16px; color: var(--ink-soft); }
+.banner.b-danger { border-color: var(--seal); background: var(--seal-bg); }
+.banner.b-danger h2, .banner.b-danger .seal { color: var(--seal); }
+.banner.b-caution { border-color: var(--amber); background: var(--amber-bg); }
+.banner.b-caution h2, .banner.b-caution .seal { color: var(--amber); }
+.banner.b-official { border-color: var(--official); background: var(--official-bg); }
+.banner.b-official h2, .banner.b-official .seal { color: var(--official); }
 .seal {
-  width: 64px; height: 64px; border: 3px solid currentColor; border-radius: 6px; display: grid; place-items: center;
-  font-family: var(--font-display); font-weight: 900; font-size: 19px; line-height: 1.05; text-align: center; letter-spacing: .05em;
+  width: 68px; height: 68px; border: 3px solid currentColor; border-radius: 6px; display: grid; place-items: center;
+  font-family: var(--font-display); font-weight: 900; font-size: 20px; line-height: 1.05; text-align: center; letter-spacing: .05em; white-space: pre-line;
   transform: rotate(-6deg); padding: 4px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .card .seal { animation: stamp .28s cubic-bezier(.2, .9, .3, 1.3) both; }
+  .banner .seal { animation: stamp .28s cubic-bezier(.2, .9, .3, 1.3) both; }
   @keyframes stamp { from { transform: rotate(-6deg) scale(1.35); opacity: .2; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
 }
-.lv-danger { border-color: var(--seal); background: var(--seal-bg); } .lv-danger .seal { color: var(--seal); }
-.lv-caution, .lv-platform { border-color: var(--amber); background: var(--amber-bg); } .lv-caution .seal, .lv-platform .seal { color: var(--amber); }
-.lv-official, .lv-gov, .lv-trusted { border-color: var(--official); background: var(--official-bg); } .lv-official .seal, .lv-gov .seal, .lv-trusted .seal { color: var(--official); }
-.lv-unknown .seal, .lv-skip .seal, .lv-invalid .seal { color: var(--ink-soft); }
-.verdict-title { font-weight: 700; font-size: 18px; line-height: 1.35; margin: 0; }
-.who { color: var(--ink-soft); font-size: 14px; }
-.host { font-family: var(--font-mono); font-size: 14px; word-break: break-all; }
+.next { display: grid; gap: 10px; }
+.next .btn, .next button { width: 100%; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-left-width: 8px; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lv-danger { border-color: var(--seal); } .lv-caution, .lv-platform { border-color: var(--amber); } .lv-official, .lv-gov { border-color: var(--official); }
+.verdict-title { font-weight: 700; font-size: 19px; line-height: 1.4; margin: 0; }
+.host { font-family: var(--font-mono); font-size: 16px; word-break: break-all; }
 .host mark { background: var(--mark); color: inherit; font-weight: 700; padding: 0 2px; border-radius: 3px; }
-.reasons { margin: 4px 0 0; padding-left: 20px; font-size: 15px; }
-.reasons li + li { margin-top: 3px; }
-.official-box { grid-column: 1 / -1; background: var(--sheet); border: 1px dashed var(--official); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
-.official-box b { color: var(--official); font-family: var(--font-mono); }
-.channels-box { grid-column: 1 / -1; background: var(--sheet); border: 1px solid var(--official); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
-.channels-box .cap { margin: 0 0 4px; color: var(--official); font-weight: 700; }
-.channels-box ul { margin: 0; padding-left: 20px; }
-.channels-box li { margin: 3px 0; overflow-wrap: anywhere; }
-.channels-box a { color: var(--official); font-weight: 600; }
-.channels-box .mono { font-family: var(--font-mono); font-size: 13px; color: var(--ink-soft); }
-.actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
-.actions .btn, .actions button { font-size: 14px; padding: 8px 12px; }
+.reasons { margin: 0; padding-left: 22px; }
+.reasons li + li { margin-top: 4px; }
+.official-box { background: var(--official-bg); border: 1px solid var(--official); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; }
+.official-box b { overflow-wrap: anywhere; }
+.channels-box { background: var(--official-bg); border: 1px solid var(--official); border-radius: 10px; padding: 12px 14px; }
+.channels-box .cap { margin: 0 0 4px; font-weight: 700; }
+.channels-box ul { margin: 0; padding-left: 22px; }
+.channels-box li { margin: 6px 0; overflow-wrap: anywhere; }
+.channels-box a, .payouts a { color: var(--official); font-weight: 700; }
+.channels-box .mono { font-family: var(--font-mono); font-size: 15px; color: var(--ink-soft); }
 .btn.go { background: var(--official); border-color: var(--official); color: var(--sheet); }
-.btn.report { color: var(--seal); border: 2px solid var(--seal); background: var(--sheet); }
-.note { background: var(--amber-bg); border: 1px solid var(--amber); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
-.copied { font-size: 13px; color: var(--official); font-weight: 700; }
+.note { background: var(--amber-bg); border: 1px solid var(--amber); border-radius: 12px; padding: 12px 14px; }
+.done { margin: 0; color: var(--official); font-weight: 700; }
 
-/* 整則訊息的結論 */
-.banner { border-radius: 14px; padding: 14px 16px; font-weight: 700; font-size: 18px; line-height: 1.45; border: 2px solid var(--rule); background: var(--sheet); }
-.banner small { display: block; font-weight: 400; font-size: 14px; margin-top: 4px; }
-.banner.b-danger { border-color: var(--seal); background: var(--seal-bg); color: var(--seal); }
-.banner.b-caution { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); }
-.banner small { color: var(--ink); }
-/* 發放現況 */
-.payouts input { font: inherit; font-size: 16px; width: 100%; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
-.payouts input:focus-visible, summary:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
-.payouts details { border-top: 1px solid var(--rule); padding: 10px 0; }
-.payouts summary { cursor: pointer; font-weight: 700; }
-.payouts details p { margin: 6px 0 0; font-size: 15px; }
-.payouts a { color: var(--official); font-weight: 600; overflow-wrap: anywhere; }
-.tag { display: inline-block; font-size: 12px; font-weight: 700; border: 1px solid currentColor; border-radius: 6px; padding: 0 6px; margin-right: 4px; color: var(--ink-soft); }
+/* 收起來的區塊 */
+details.fold { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 4px 16px; }
+details.fold > summary, .card details > summary { cursor: pointer; min-height: 48px; display: flex; align-items: center; gap: 8px; font-weight: 700; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before, .card details > summary::before, .payouts details > summary::before { content: '＋'; font-weight: 700; color: var(--ink-soft); flex: none; }
+details[open] > summary::before { content: '－' !important; }
+.card details > summary { font-weight: 400; font-size: 17px; color: var(--ink-soft); }
+details.fold > .in { padding: 4px 0 14px; display: grid; gap: 12px; }
+details.fold p { margin: 0; }
+details.rescue { border: 2px solid var(--amber); background: var(--amber-bg); }
+.rescue dl { margin: 0; display: grid; gap: 2px; } .rescue dt { font-weight: 700; margin-top: 8px; } .rescue dd { margin: 0; }
+
+/* 政府發錢的現況 */
+.payouts details { border-top: 1px solid var(--rule); padding: 4px 0; }
+.payouts details > summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; align-items: center; gap: 8px; list-style: none; }
+.payouts details p { margin: 6px 0 0; }
+.payouts a { overflow-wrap: anywhere; }
+.tag { flex: none; display: inline-block; font-size: 15px; font-weight: 700; border: 1px solid currentColor; border-radius: 6px; padding: 0 6px; color: var(--ink-soft); }
 .tag.t-open { color: var(--official); } .tag.t-void { color: var(--seal); } .tag.t-notyet { color: var(--amber); }
 
-/* 辨識要點 */
-.tips h2 { font-family: var(--font-display); font-size: 20px; margin: 0; }
-.tips dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; }
-.tips dt { font-family: var(--font-mono); font-weight: 700; color: var(--official); white-space: nowrap; }
-.tips dd { margin: 0; min-width: 0; }
-.anatomy { font-family: var(--font-mono); font-size: 14px; background: var(--paper); border-radius: 8px; padding: 10px 12px; word-break: break-all; }
+/* 自己看網址 */
+.anatomy { font-family: var(--font-mono); font-size: 17px; background: var(--paper); border-radius: 8px; padding: 10px 12px; word-break: break-all; }
 .anatomy .fake { color: var(--ink-soft); }
 .anatomy mark { background: var(--mark); color: inherit; font-weight: 700; }
-footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction: column; gap: 4px; }
-@media (max-width: 420px) { .seal { width: 54px; height: 54px; font-size: 16px; } .tips dl { grid-template-columns: 1fr; gap: 2px 0; } .tips dd { margin-bottom: 8px; } }
+.learn ol, .learn ul, #install ol { margin: 0; padding-left: 26px; }
+.learn li, #install li { margin: 4px 0; }
+footer { font-size: 16px; color: var(--ink-soft); display: flex; flex-direction: column; gap: 6px; }
+footer a { color: inherit; }
+@media (max-width: 420px) { .seal { width: 58px; height: 58px; font-size: 17px; } .banner h2 { font-size: 22px; } }
 </style>
 
 <div class="wrap">
   <header>
-    <h1>官網守門員簡訊檢查</h1>
-    <p class="lead">收到要你繳費、領獎、驗證的簡訊、LINE 或 Email？整段貼上（Email 可連同寄件人一起），不用點開連結，就能看出網址是不是官方的。</p>
+    <h1>這則訊息是詐騙嗎？</h1>
+    <p class="lead">簡訊、LINE、Email 都能檢查。</p>
   </header>
 
   <form class="panel" id="form">
-    <div class="row" style="justify-content: space-between">
-      <label class="cap" for="msg">貼上訊息</label>
-      <span class="example-tag" id="exampleTag" hidden>這是範例訊息，不是你收到的</span>
-    </div>
-    <textarea id="msg" spellcheck="false" placeholder="長按這裡，選「貼上」"></textarea>
+    <ol class="steps">
+      <li><span>先<b>不要點</b>訊息裡的連結。</span></li>
+      <li><span>回到簡訊或 LINE，按住那則訊息，選「<b>複製</b>」。</span></li>
+      <li><span>回來這裡，按下面的按鈕。</span></li>
+    </ol>
+    <button type="button" class="primary big" id="paste">貼上訊息</button>
+    <p class="warn" id="help" role="status" hidden></p>
+    <label class="cap" for="msg">訊息會出現在這裡，也可以自己打字</label>
+    <textarea id="msg" spellcheck="false" placeholder="按住這裡，選「貼上」"></textarea>
     <div class="row">
-      <button type="submit" class="primary" id="go">檢查</button>
-      <button type="button" id="clear">清除</button>
-      <button type="button" id="next">看範例</button>
+      <button type="submit" id="go">檢查</button>
+      <button type="button" class="linkbtn" id="next">手邊沒有訊息？看一個例子</button>
     </div>
-    <p class="hint">全部在你的手機上判斷，訊息不會傳到任何地方，也不會開啟連結。從信件或網頁複製貼上時，按鈕或文字背後看不到的連結也會一起檢查。</p>
+    <p class="hint">訊息只在你的手機上檢查，不會傳出去，也不會打開裡面的連結。</p>
   </form>
 
-  <section id="results" aria-live="polite"></section>
+  <div class="sr" id="sr" role="status"></div>
+  <section id="results" aria-label="檢查結果"></section>
 
-  <section class="panel tips payouts" id="payouts">
-    <h2>政府真的有在發錢嗎？</h2>
-    <p class="hint">中央普發、各縣市與鄉鎮加碼的現況。收到「登記領錢」的訊息，先在這裡查那個地方。</p>
-    <input id="place" type="text" placeholder="輸入縣市或鄉鎮，例如 花蓮、海端鄉" aria-label="查詢縣市或鄉鎮">
-    <div id="payoutList"></div>
-    <p class="hint" id="payoutDate"></p>
-  </section>
+  <details class="fold payouts" id="payouts">
+    <summary>政府真的有在發錢嗎？</summary>
+    <div class="in">
+      <p><b>政府不會用簡訊、LINE 傳連結叫你登記領錢。</b>想知道你住的地方有沒有發，在這裡查：</p>
+      <input id="place" type="text" placeholder="輸入縣市或鄉鎮，例如 花蓮" aria-label="查詢縣市或鄉鎮">
+      <div id="payoutList"></div>
+      <p class="hint" id="payoutDate"></p>
+    </div>
+  </details>
 
-  <section class="panel tips" id="installTips">
-    <h2>不用複製貼上：從簡訊直接「分享」過來</h2>
-    <dl>
-      <dt>Android</dt><dd>用 Chrome 開啟本頁，點右上角選單的「加到主畫面」或「安裝應用程式」。之後在簡訊或 LINE 長按訊息，選「分享」→「官網守門員」，就會直接顯示檢查結果。</dd>
-      <dt>iPhone</dt><dd>用 Safari 開啟本頁，點「分享」→「加入主畫面」，之後從主畫面開啟再貼上訊息。（iPhone 不支援直接分享到網頁 App。）</dd>
-    </dl>
-    <p class="hint">安裝後沒有網路也能檢查。分享過來的訊息由手機上的程式直接接收，只在你的手機上判斷。以前就安裝過的話，請先連上網路、從主畫面打開本頁一次，更新後再使用分享。</p>
-  </section>
+  <div id="rescueBox"></div>
 
-  <section class="panel tips">
-    <h2>自己也能一眼看穿</h2>
-    <div class="anatomy" aria-label="網址拆解範例"><span class="fake">https://www.mvdis.gov.tw.</span><mark>pay-fine.top</mark><span class="fake">/login</span></div>
-    <p class="hint" style="margin-top:-4px">真正的網域是第一個「/」前面的最後一段（標黃色處），前面寫什麼都可以造假。</p>
-    <dl>
-      <dt>.gov.tw</dt><dd>政府機關網址一定以 .gov.tw 結尾（臺北市是 .gov.taipei）。停車費、罰單、稅、健保、運動幣、普發現金都一樣。</dd>
-      <dt>111</dt><dd>政府機關的簡訊從專屬短碼「111」發出，開頭會有機關名稱和你手機號碼末三碼。三項都對才是真的；其他號碼自稱政府，先存疑。</dd>
-      <dt>不先付錢</dt><dd>領獎、領補助、兌換點數，都不需要先刷卡、轉帳或給簡訊驗證碼。</dd>
-      <dt>165</dt><dd>不確定就打 165 反詐騙諮詢專線，或自己輸入官方網址查詢。</dd>
-    </dl>
-  </section>
+  <details class="fold learn">
+    <summary>自己看網址的方法</summary>
+    <div class="in">
+      <div class="anatomy" aria-label="假網址的例子"><span class="fake">https://www.mvdis.gov.tw.</span><mark>pay-fine.top</mark><span class="fake">/login</span></div>
+      <ol>
+        <li>先跳過最前面的「https://」。</li>
+        <li>往後找到第一個「/」。</li>
+        <li>看這個「/」<b>前面最後那一段</b>，才是真正的網站。</li>
+      </ol>
+      <p>這個例子是 <b>pay-fine.top</b>。前面的 mvdis.gov.tw 是故意加上去騙人的。</p>
+      <ul>
+        <li>政府網站的結尾一定是 <b>.gov.tw</b>（臺北市是 .gov.taipei）。</li>
+        <li>政府的簡訊是從 <b>111</b> 這個號碼傳來的。</li>
+        <li>領錢、領獎、領補助，都不用先刷卡、轉帳或給驗證碼。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details class="fold" id="install">
+    <summary>常常要用？放到手機桌面</summary>
+    <div class="in" id="installIn"></div>
+  </details>
 
   <footer>
-    <span id="stat"></span>
-    <span>判斷依據：官方網站清單、仿冒網址特徵、訊息自稱的機構與連結是否一致。不在清單上不代表一定是詐騙。</span>
+    <a href="https://judylin0324.github.io/official-url-guard/install.html">用電腦上網？可以裝在瀏覽器裡，自動幫你擋</a>
+    <a id="feedback" href="https://github.com/judylin0324/official-url-guard/issues/new/choose" target="_blank" rel="noopener">檢查結果不對？告訴開發者（要有 GitHub 帳號，內容會公開）</a>
+    <a href="https://judylin0324.github.io/official-url-guard/privacy.html">你的資料怎麼處理</a>
+    <span>這是民間做的工具，不是政府的，也沒辦法抓到全部的詐騙。不確定就打 165（警察的反詐騙電話，24 小時）。</span>
+    <span class="hint" id="stat"></span>
   </footer>
 </div>
 
@@ -193,9 +225,10 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
 </script>
 <script>
 (() => {
-  const { buildContext, assessMessage, OFFICIAL_SITES, issueUrl, lookupHandouts, setHandouts, validateHandouts, HANDOUTS, parseDomainList, sanitizeDomains, LEVEL_RANK } = window.OUG;
+  const { buildContext, assessMessage, OFFICIAL_SITES, issueUrl, lookupHandouts, setHandouts, validateHandouts, HANDOUTS, parseDomainList, sanitizeDomains, LEVEL_RANK, messageVerdict, PROJECT } = window.OUG;
   let ctx = buildContext();
-  let listed = 0; // 已載入的涉詐網域筆數；0＝還沒載入
+  let listed = 0; // 已載入的詐騙網站名單筆數；0＝還沒載入
+  let demo = false; // 框框裡是例子，不是使用者收到的訊息
   const REPORT_URL = 'https://fraudbuster.digiat.org.tw/accessibility/index';
   const EXAMPLES = [
     '【監理服務網】您有一筆交通違規罰鍰逾期未繳，請於今日內至 https://www.mvdis.gov.tw.pay-fine.top/login 繳納，逾期將吊扣駕照。',
@@ -205,10 +238,10 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
     '【中華郵政】您的包裹因地址不完整無法投遞，請點擊 post-tw.cfd 更新資料並支付補運費 NT$32',
     '本期統一發票中獎號碼已公布，請到 https://www.einvoice.nat.gov.tw/ 查詢。',
   ];
-  const SEAL = { danger: '疑似\n詐騙', caution: '請\n小心', platform: '請\n小心', official: '官方\n網站', gov: '政府\n網域', trusted: '已\n信任', unknown: '未知', skip: '略過', invalid: '無效' };
+  const SEAL = { danger: '疑似\n詐騙', caution: '先\n別點', official: '官方\n網站', unknown: '查不\n出來' };
   const TITLE = {
-    danger: '高度疑似詐騙網站，不要點開', caution: '有可疑特徵，先別輸入任何資料', platform: '網域是官方平台，但內容任何人都能建立',
-    official: '官方網站', gov: '政府／學術機構網域', trusted: '你信任的網站', unknown: '不在官方清單中', skip: '不需要檢查', invalid: '看不懂這個網址',
+    danger: '這很可能是詐騙網站', caution: '這個網站有可疑的地方', platform: '這一頁誰都能做，不是官方網頁',
+    official: '這是官方網站', gov: '這是政府或學校的網站', trusted: '你設定過不要檢查', unknown: '我們不認識這個網站', skip: '這個不用檢查', invalid: '看不懂這個網址',
   };
   const $ = (id) => document.getElementById(id);
   let exampleIndex = 0;
@@ -233,59 +266,83 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
   }
 
   function reportText(v) {
-    const lines = ['【可疑詐騙網址通報】', `網址：${v.url}`, `實際網域：${v.registrable || v.host}`, `發現時間：${new Date().toLocaleString('zh-TW', { hour12: false })}`];
+    const lines = ['【可疑詐騙網址通報】', `網址：${v.url}`, `真正的網站：${v.registrable || v.host}`, `發現時間：${new Date().toLocaleString('zh-TW', { hour12: false })}`];
     if (v.impersonating) lines.push(`疑似冒充：${v.impersonating.name}${v.impersonating.domain ? `（官方網址為 ${v.impersonating.domain}）` : ''}`);
     const rs = v.reasons.filter((r) => r.weight > 0).slice(0, 5);
     if (rs.length) { lines.push('可疑原因：'); rs.forEach((r, i) => lines.push(`${i + 1}. ${r.text}`)); }
-    lines.push('（由「官網守門員」簡訊檢查整理）');
+    lines.push('（由「官網守門員」整理）');
     return lines.join('\n');
   }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  }
 
+  /** 訊息裡的一個連結 */
   function card(v) {
-    const actions = [];
+    const bad = ['danger', 'caution', 'platform'].includes(v.level);
     const imp = v.impersonating;
-    if (imp && imp.url && ['danger', 'caution'].includes(v.level)) actions.push(h('a', { class: 'btn go', href: imp.url, target: '_blank', rel: 'noopener', text: `前往${imp.name}官網` }));
-    if (['danger', 'caution', 'platform'].includes(v.level)) {
-      const done = h('span', { class: 'copied', hidden: true, text: '已複製，到通報網站貼上即可' });
-      actions.push(h('button', {
-        type: 'button', class: 'btn report', text: '複製通報內容',
-        onclick: async () => {
-          try { await navigator.clipboard.writeText(reportText(v)); done.hidden = false; }
-          catch { done.textContent = '無法自動複製，請長按下方網址複製'; done.hidden = false; }
-        },
-      }));
-      actions.push(h('a', { class: 'btn', href: REPORT_URL, target: '_blank', rel: 'noopener', text: '開啟網詐通報網站' }));
-      actions.push(done);
-    }
-    // 誤判／漏判回報（GitHub，內容公開；網址只保留到路徑）
-    const kind = ['danger', 'caution', 'platform'].includes(v.level) ? 'false-positive' : ['unknown'].includes(v.level) ? 'missed-scam' : null;
-    if (kind) actions.push(h('a', { class: 'btn', href: issueUrl(kind, v, 'web'), target: '_blank', rel: 'noopener', text: kind === 'false-positive' ? '這是正常網站？回報誤判' : '這是詐騙？回報漏判' }));
+    const strong = v.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight);
+    const why = bad ? (strong.length ? strong : v.reasons) : v.level === 'unknown' ? [] : v.reasons.slice(0, 1);
     return h('article', { class: `card lv-${v.level}` }, [
-      h('div', { class: 'seal', 'aria-hidden': 'true', style: 'white-space:pre-line', text: SEAL[v.level] || '' }),
-      h('div', { class: 'body' }, [
-        h('p', { class: 'verdict-title', text: TITLE[v.level] || '' }),
-        v.match ? h('div', { class: 'who', text: v.match.name }) : null,
-        hostNode(v),
-        h('ul', { class: 'reasons' }, v.reasons.slice(0, 4).map((r) => h('li', { text: r.text }))),
-      ]),
-      imp && ['danger', 'caution'].includes(v.level)
-        ? h('div', { class: 'official-box' }, [`看起來在冒充「${imp.name}」。`, imp.domain ? h('span', {}, ['真正的官方網址是 ', h('b', { text: imp.domain }), '。']) : imp.hint || ''])
-        : null,
-      v.channels && v.channels.items.length && ['danger', 'caution', 'platform'].includes(v.level) ? channelsBox(v.channels) : null,
-      v.level === 'unknown' ? h('p', { class: 'hint', style: 'grid-column:1/-1', text: '查不到不代表安全。要你填身分證、銀行帳號或付錢時，請先撥 165 確認。' }) : null,
-      actions.length ? h('div', { class: 'actions' }, actions) : null,
+      h('p', { class: 'verdict-title', text: TITLE[v.level] || '' }),
+      hostNode(v),
+      why.length ? h('ul', { class: 'reasons' }, why.slice(0, 2).map((x) => h('li', { text: x.text }))) : null,
+      imp && ['danger', 'caution'].includes(v.level) ? h('div', { class: 'official-box' }, [
+        h('div', {}, [`它在假裝是「${imp.name}」。`, imp.domain ? h('span', {}, ['真的網址是 ', h('b', { text: imp.domain }), '。']) : imp.hint || '']),
+        imp.url ? h('a', { class: 'btn go', href: imp.url, target: '_blank', rel: 'noopener', text: '到真的網站' }) : null,
+      ]) : null,
+      v.channels && v.channels.items.length && bad ? channelsBox(v.channels) : null,
+      why.length > 2 ? h('details', {}, [h('summary', { text: '其他可疑的地方' }), h('ul', { class: 'reasons' }, why.slice(2, 7).map((x) => h('li', { text: x.text })))]) : null,
     ]);
   }
 
-  /** 整則訊息的結論。沒發現問題時不說「安全」：查不出來不等於是真的 */
-  function banner(r, items) {
-    const allOfficial = items.length && items.every((v) => ['official', 'gov'].includes(v.level));
-    const [cls, title, sub] = r.overall === 'danger' ? ['b-danger', '這則訊息很可能是詐騙', '不要點連結、不要回覆、不要打訊息裡的電話。']
-      : r.overall === 'caution' || r.overall === 'platform' ? ['b-caution', '這則訊息有可疑的地方，先不要照做', '請自己輸入官方網址，或撥 165 確認。']
-        : r.noUrl ? ['', '訊息裡沒有網址，沒辦法判斷真假', '要你轉帳、給驗證碼、加 LINE 或打電話的，請先撥 165 確認。']
-          : allOfficial ? ['', '連結是官方網站', '網址沒問題，但仍要確認訊息說的事：請從官網查，不要回電話給訊息裡的號碼。']
-            : ['', '沒有發現已知的詐騙特徵，但不代表是真的', '連結不在官方清單裡。要你付錢、填身分證或銀行帳號時，請先撥 165 確認。'];
-    return h('div', { class: `banner ${cls}`, id: 'banner' }, [title, h('small', { text: sub }), listed ? null : h('small', { text: '（165 涉詐網域清單還沒載入，這次只用網址特徵判斷）' })]);
+  /** 整則訊息的結論（文字在 src/lib/verdict.js）。查不出來時用黃色，不說「安全」 */
+  function banner(m) {
+    const tone = m.level === 'danger' ? 'danger' : m.level === 'official' ? 'official' : 'caution';
+    return h('div', { class: `banner b-${tone}`, id: 'banner' }, [
+      h('div', { class: 'seal', 'aria-hidden': 'true', text: SEAL[m.level] || SEAL.unknown }),
+      h('h2', { text: m.title }),
+      h('p', { text: m.todo }),
+      listed ? null : h('p', { class: 'small', text: '165 的詐騙網站名單還沒載入，這次先用其他方法檢查。' }),
+    ]);
+  }
+
+  /** 傳給家人看：不附假網址，免得對方不小心點到 */
+  function shareButton(m, items) {
+    const imp = (items.find((v) => v.impersonating) || {}).impersonating;
+    const text = `${m.level === 'danger' ? '這則訊息很可能是詐騙，不要點裡面的連結。' : '這則訊息有可疑，先不要點裡面的連結。'}${imp ? `它在假裝是「${imp.name}」。` : ''}\n收到奇怪的訊息，可以自己貼上來檢查：${PROJECT.pages}`;
+    const done = h('p', { class: 'done', role: 'status', hidden: true });
+    return [h('button', {
+      type: 'button', text: '傳給家人提醒他們',
+      onclick: async () => {
+        if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+        done.textContent = (await copy(text)) ? '已經幫你複製好了。打開 LINE，貼給家人。' : '這個瀏覽器不能自動複製。請直接告訴家人不要點。';
+        done.hidden = false;
+      },
+    }), done];
+  }
+
+  function reportFold(v) {
+    const done = h('p', { class: 'done', role: 'status', hidden: true });
+    return h('details', { class: 'fold' }, [h('summary', { text: '通報這個網址，幫別人不要被騙' }), h('div', { class: 'in' }, [
+      h('p', { text: '不通報也沒關係。要通報的話，分兩步：' }),
+      h('button', {
+        type: 'button', text: '第 1 步：複製通報內容',
+        onclick: async () => { done.textContent = (await copy(reportText(v))) ? '複製好了，請按第 2 步。' : '這個瀏覽器不能自動複製，請把上面的網址抄下來。'; done.hidden = false; },
+      }), done,
+      h('a', { class: 'btn', href: REPORT_URL, target: '_blank', rel: 'noopener', text: '第 2 步：打開政府的通報網站' }),
+      h('p', { class: 'hint', text: '在那個網站的格子裡貼上，再按送出。' }),
+    ])]);
+  }
+
+  /** 已經填了資料或付了錢怎麼辦（文字在 src/content/rescue.js） */
+  function rescueFold() {
+    const R = globalThis.OUG_rescue;
+    return h('details', { class: 'fold rescue' }, [h('summary', { text: R.title }), h('div', { class: 'in' }, [
+      h('dl', {}, R.steps.flatMap((s) => [h('dt', { text: s.when }), h('dd', { text: s.act })])),
+      h('p', { text: R.keep }), h('p', { text: R.hangup }),
+      h('a', { class: 'btn', href: 'tel:165', text: '打 165' }),
+    ])]);
   }
   function channelsBox(ch) {
     return h('div', { class: 'channels-box' }, [
@@ -306,7 +363,7 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
       h('p', {}, [h('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.site ? `官方網站 ${r.site}` : `${r.office}官網` }), r.source ? '　' : '',
         r.source ? h('a', { href: r.source, target: '_blank', rel: 'noopener', text: '資料出處' }) : null]),
     ])));
-    $('payoutDate').textContent = `資料日期 ${asOf.replace(/-/g, '/')}。沒列出來的地方不代表沒有發，請自己查公所電話問。政府不會用簡訊、LINE 傳登記連結。`;
+    $('payoutDate').textContent = `資料日期 ${asOf.replace(/-/g, '/')}。沒列出來的地方不代表沒有發，請打公所電話問。`;
   }
   $('place').addEventListener('input', renderPayouts);
   renderPayouts();
@@ -326,7 +383,7 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
       ctx = buildContext({ blocklist: kept });
       listed = kept.length;
       showStat();
-      if ($('msg').value.trim() && $('results').childElementCount) run();
+      if ($('msg').value.trim() && $('results').childElementCount) run(); // 名單來了，重新檢查一次，畫面不要跳動
     } catch { /* 沒有網路：下次再試，畫面上會註明清單沒載入 */ }
   }
 
@@ -335,46 +392,91 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
     const out = $('results');
     if (!text.trim()) { out.replaceChildren(); return; }
     const r = assessMessage(text, ctx);
+    const m = messageVerdict(r);
     // 最危險的排最前面：詐騙簡訊常先放幾個官方連結，把假的藏在後面
     const items = [...r.items].sort((a, b) => (LEVEL_RANK[b.level] || 0) - (LEVEL_RANK[a.level] || 0) || (b.score || 0) - (a.score || 0));
-    const nodes = [banner(r, items)];
+    const bad = ['danger', 'caution'].includes(m.level);
+    const worst = items.find((v) => ['danger', 'caution'].includes(v.level));
+    const nodes = [];
+    if (demo) nodes.push(h('p', { class: 'demo', text: '下面是例子的檢查結果，不是你收到的訊息。' }));
+    nodes.push(banner(m));
     for (const n of r.messageNotes) nodes.push(h('div', { class: 'note', text: n }));
     nodes.push(...items.map(card));
     if (r.handout && !items.some((v) => ['danger', 'caution', 'platform'].includes(v.level))) nodes.push(channelsBox(r.handout));
+    nodes.push(h('div', { class: 'next' }, [
+      h('button', { type: 'button', class: 'primary', text: demo ? '檢查我收到的訊息' : '再檢查一則訊息', onclick: startOver }),
+      ...(bad && !demo ? shareButton(m, items) : []),
+      m.level === 'official' || demo ? null : h('a', { class: 'btn', href: 'tel:165', text: '打 165 問警察' }),
+    ]));
+    if (bad && !demo) { nodes.push(rescueFold()); if (worst) nodes.push(reportFold(worst)); }
     out.replaceChildren(...nodes);
+    $('rescueBox').hidden = bad && !demo; // 結果裡已經有了，下面不要再放一次
+    // 訊息在講政府發錢：把「發錢現況」打開
+    if (!demo && /普發|發錢|發放|現金|補助|消費券|慰問金|祝賀金/.test(text)) $('payouts').open = true;
+    const kind = ['danger', 'caution', 'platform'].includes((items[0] || {}).level) ? 'false-positive' : items.length ? 'missed-scam' : null;
+    if (kind && !demo) $('feedback').href = issueUrl(kind, items[0], 'web');
+    $('sr').textContent = `檢查完成：${m.title}。${m.todo}`;
   }
-
-  function loadExample(i) {
-    $('msg').value = EXAMPLES[i % EXAMPLES.length];
-    $('exampleTag').hidden = false;
+  /** 檢查並把結果捲到眼前；空的時候說明要做什麼，不能按了沒反應 */
+  function runAndShow() {
+    if (!$('msg').value.trim()) {
+      showHelp('還沒有放訊息進來。先回到簡訊或 LINE，按住那則訊息選「複製」，再回來按「貼上訊息」。');
+      $('results').replaceChildren();
+      return;
+    }
+    $('help').hidden = true;
     run();
+    $('results').scrollIntoView({ block: 'start' });
+  }
+  function showHelp(text) { $('help').textContent = text; $('help').hidden = false; }
+  function startOver() {
+    demo = false;
+    $('msg').value = '';
+    $('results').replaceChildren();
+    $('rescueBox').hidden = false;
+    $('sr').textContent = '';
+    window.scrollTo({ top: 0 });
+    $('paste').focus({ preventScroll: true });
+  }
+  /**
+   * 放進新的訊息：一律換掉舊的，不能接在後面（兩則混在一起，正常的訊息也會被說成詐騙）。
+   * 從信件或網頁複製的內容，按鈕或文字背後常藏著真正的連結，一起列出來檢查。
+   */
+  function put(plain, html = '') {
+    const lib = globalThis.OUG_hiddenLinks;
+    const hiddenLinks = lib && html ? lib.hiddenLinksInHtml(html, plain) : [];
+    demo = false;
+    $('msg').value = hiddenLinks.length ? `${plain}\n${hiddenLinks.map((x) => `〔隱藏連結〕 ${x}`).join('\n')}\n` : plain;
+    runAndShow();
   }
 
-  function runAndShow() { run(); if ($('banner')) $('results').scrollIntoView({ block: 'start' }); }
   $('form').addEventListener('submit', (e) => { e.preventDefault(); runAndShow(); });
-  // 貼上之後自動檢查（按鈕字太小、忘了按的人也看得到結果）
-  $('msg').addEventListener('paste', () => { setTimeout(() => { if ($('msg').value.trim()) runAndShow(); }, 0); });
-  // 從信件或網頁複製的內容，按鈕或文字背後常藏著真正的連結（畫面上看不到網址）。
-  // 貼上時把這些隱藏連結一起列出來檢查。
+  $('paste').addEventListener('click', async () => {
+    let text = null;
+    try { text = await navigator.clipboard.readText(); } catch { /* 瀏覽器不給讀，改請使用者自己貼 */ }
+    if (text && text.trim()) { put(text); return; }
+    showHelp(text === null ? '這個瀏覽器不讓我們直接貼上。請按住下面的框框，再選「貼上」。' : '還沒有複製到訊息。先回到簡訊或 LINE，按住那則訊息選「複製」，再回來按一次。');
+    if (text === null) { $('msg').value = ''; $('msg').focus(); }
+  });
+  // 自己貼上也會自動檢查，不用再找按鈕
   $('msg').addEventListener('paste', (e) => {
     const cd = e.clipboardData;
-    const lib = globalThis.OUG_hiddenLinks;
-    if (!cd || !lib) return;
-    const plain = cd.getData('text/plain') || '';
-    const hiddenLinks = lib.hiddenLinksInHtml(cd.getData('text/html'), plain);
-    if (!hiddenLinks.length) return;
+    const plain = cd ? cd.getData('text/plain') || '' : '';
+    const html = cd ? cd.getData('text/html') || '' : '';
+    if (!plain.trim() && !html) return;
     e.preventDefault();
-    const box = $('msg');
-    const insert = `${plain}\n${hiddenLinks.map((h) => `〔隱藏連結〕 ${h}`).join('\n')}\n`;
-    box.setRangeText(insert, box.selectionStart, box.selectionEnd, 'end');
-    $('exampleTag').hidden = true;
-    run();
+    put(plain, html);
   });
-
   // 改了內容，上一次的結果就不算數了
-  $('msg').addEventListener('input', () => { $('exampleTag').hidden = true; $('results').replaceChildren(); });
-  $('clear').addEventListener('click', () => { $('msg').value = ''; $('exampleTag').hidden = true; $('results').replaceChildren(); $('msg').focus(); });
-  $('next').addEventListener('click', () => { loadExample(exampleIndex++); $('next').textContent = '換一則範例'; });
+  $('msg').addEventListener('input', () => { demo = false; $('help').hidden = true; $('results').replaceChildren(); $('rescueBox').hidden = false; });
+  $('next').addEventListener('click', () => {
+    $('msg').value = EXAMPLES[exampleIndex++ % EXAMPLES.length];
+    demo = true;
+    $('next').textContent = '再看另一個例子';
+    runAndShow();
+  });
+  $('rescueBox').replaceChildren(rescueFold());
+
   // 從其他 App 帶入訊息，直接檢查。訊息不能送到伺服器，來源有三種：
   //   1. Android「分享」：sw.js 在手機上收下訊息並暫存，再開啟 #shared；這裡讀完立刻刪除
   //   2. 其他程式用 #text=訊息 帶入（# 後面的內容，瀏覽器不會送到伺服器）
@@ -405,21 +507,30 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
     return text || (hash === '#shared' ? shared : '');
   }
   function showIncoming(text) {
-    $('msg').value = text;
-    $('exampleTag').hidden = true;
-    run();
-    $('results').scrollIntoView({ block: 'start' });
+    put(text);
   }
   // 網頁已經開著時再帶入訊息：只有 # 後面改變，不會重新載入
   window.addEventListener('hashchange', () => incomingText().then((text) => { if (text) showIncoming(text); }));
-  // 已經安裝成 App（獨立視窗）就不用再顯示安裝說明
-  if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) $('installTips').hidden = true;
+  // 放到手機桌面：只顯示這支手機用得到的步驟。已經放好了（獨立視窗）就不用再顯示
+  const ua = navigator.userAgent;
+  const steps = (list) => h('ol', {}, list.map((x) => h('li', { text: x })));
+  const inLine = /\bLine\//i.test(ua);
+  const iphone = /iPhone|iPad/i.test(ua);
+  const android = /Android/i.test(ua);
+  const guide = {
+    line: [h('p', { text: '你現在是在 LINE 裡面看這個網頁，沒辦法放到桌面。請先按畫面角落的「⋮」或分享圖示，選用瀏覽器打開，再看這裡的說明。' })],
+    iphone: [h('p', { text: 'iPhone：請用 Safari 打開這個網頁。' }), steps(['按「分享」（方框加一個向上箭頭）。', '往下找到「加入主畫面」，按下去。', '以後從桌面打開，再貼上訊息就可以。'])],
+    android: [h('p', { text: 'Android 手機：請用 Chrome 打開這個網頁。' }), steps(['按右上角的「⋮」。', '選「加到主畫面」或「安裝應用程式」。', '以後在簡訊裡按住訊息，選「分享」，再選「官網守門員」，就會直接檢查，不用複製貼上。'])],
+  };
+  $('installIn').replaceChildren(...(inLine ? guide.line : iphone ? guide.iphone : android ? guide.android : [...guide.iphone, ...guide.android]),
+    h('p', { class: 'hint', text: '放到桌面後，沒有網路也能檢查。' }));
+  if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) $('install').hidden = true;
   // 離線支援：只有放在 https 網站、而且有 manifest 的完整網頁才註冊（Artifact 預覽、直接開啟檔案時略過）
   if ('serviceWorker' in navigator && window.isSecureContext && /^https?:$/.test(location.protocol) && document.querySelector('link[rel="manifest"]')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   function showStat() {
-    $('stat').textContent = `官方網站清單：${OFFICIAL_SITES.length} 個機構、${OFFICIAL_SITES.reduce((n, s) => n + s.domains.length, 0)} 個網域。${listed ? `165 涉詐網域：${listed.toLocaleString()} 個。` : '165 涉詐網域清單：尚未載入。'}`;
+    $('stat').textContent = `檢查用的名單：${OFFICIAL_SITES.length} 個官方機構${listed ? `、${listed.toLocaleString()} 個詐騙網站` : '（詐騙網站名單還沒載入）'}。`;
   }
   showStat();
   incomingText().then((text) => { if (text) showIncoming(text); loadExtras(); });

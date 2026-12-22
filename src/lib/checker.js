@@ -46,6 +46,15 @@ const URL_BAIT_WORDS = new Set([
   'penalty', 'parcel', 'delivery', 'redelivery', 'invoice', 'tax', 'etc', 'unpaid', 'overdue', 'gift', 'prize', 'lucky',
   'lottery', 'coupon', 'voucher', 'points', 'point', 'subsidy', 'redeem', 'free', 'customs', 'tariff', 'duty',
 ]);
+// 給使用者看的說明：「login（登入）」比只寫 login 容易懂
+const BAIT_MEANING = {
+  login: '登入', signin: '登入', verify: '驗證', verification: '驗證', secure: '安全', account: '帳號', update: '更新', wallet: '錢包', refund: '退款',
+  bonus: '獎金', claim: '領取', reward: '獎勵', unlock: '解鎖', suspend: '停用', confirm: '確認', billing: '帳單', payment: '付款', pay: '付款',
+  parking: '停車', toll: '通行費', fine: '罰款', penalty: '罰款', parcel: '包裹', delivery: '送貨', redelivery: '重新送貨', invoice: '發票', tax: '稅',
+  unpaid: '未繳', overdue: '逾期', gift: '禮物', prize: '獎品', lucky: '幸運', lottery: '抽獎', coupon: '折價券', voucher: '禮券', points: '點數',
+  point: '點數', subsidy: '補助', redeem: '兌換', free: '免費', customs: '海關', tariff: '關稅', duty: '關稅',
+};
+const baitLabel = (t) => (BAIT_MEANING[t] ? `「${t}」是${BAIT_MEANING[t]}的意思` : `「${t}」`);
 
 // 品牌字前後常被加上的字（ctbcbank-tw、applesupport、line-lite、anydesk-en…）
 const AFFIX_WORDS = ['tw', 'taiwan', 'my', 'e', 'www', 'gov', 'app', 'apps', 'web', 'online', 'login', 'signin', 'secure', 'security', 'verify',
@@ -79,15 +88,15 @@ const TEMP_HOSTS = new Set(['cprapid.com', 'nip.io', 'sslip.io', 'plesk.page', '
 function payoutLookalike(label, compactHost, countryDomain) {
   // 10000gov、000gov（10.000gov.tw）、6000gov、gov10000：一串數字和 gov 黏在一起
   if (/^(?:tw|e|my)?(?=[0-9oil]*\d)[0-9oil]{3,6}gov(?:tw|taiwan)?$|^(?:tw)?gov(?:tw)?(?=[0-9oil]*\d)[0-9oil]{4,6}(?:tw)?$/.test(label) || /^[1il][0o]{4}gov/.test(compactHost)) {
-    return [70, '網址模仿普發現金官網（數字加上「gov」），但不是政府網域。真正的政府網址「gov」前面一定是「.」，而且以 .gov.tw 結尾'];
+    return [70, '網址模仿普發現金官網（數字加上「gov」），但不是政府網站。真正的政府網址「gov」前面一定是「.」，而且以 .gov.tw 結尾'];
   }
-  if (/^(?:tw|e|my)?mof(?:tw|gov|govtw|twgov|taiwan)$|^(?:tw|my)mof$/.test(label)) return [60, '網址模仿財政部（mof.gov.tw），但不是政府網域'];
+  if (/^(?:tw|e|my)?mof(?:tw|gov|govtw|twgov|taiwan)$|^(?:tw|my)mof$/.test(label)) return [60, '網址模仿財政部（mof.gov.tw），但不是政府網站'];
   if (PAYOUT_LABEL.test(label) && !(label.length === 5 && countryDomain)) {
     return /^[^0-9]*10000[^0-9]*$/.test(label)
-      ? [40, '網址用了普發現金官網的數字「10000」，但不是政府網域']
-      : [65, '網址模仿普發現金官網的「10000」，還把數字換成長得像的字母，而且不是政府網域'];
+      ? [40, '網址用了普發現金官網的數字「10000」，但不是政府網站']
+      : [65, '網址模仿普發現金官網的「10000」，還把數字換成長得像的字母，不是政府網站'];
   }
-  if (CITY_PAYOUT.test(label)) return [40, '網址把縣市名稱和發錢的字樣放在一起，但不是政府網域（縣市政府網站以 .gov.tw 結尾，臺北市為 .gov.taipei）'];
+  if (CITY_PAYOUT.test(label)) return [40, '網址把縣市名稱和發錢的字樣放在一起，但不是政府網站（縣市政府的網址以 .gov.tw 結尾，臺北市是 .gov.taipei）'];
   return null;
 }
 
@@ -209,11 +218,11 @@ function matchUserContent(host, path) {
 }
 
 function govLabel(host) {
-  if (host.endsWith('.gov.tw') || host === 'gov.tw') return '中華民國政府機關網域（.gov.tw）';
-  if (host.endsWith('.edu.tw')) return '教育／學術機構網域（.edu.tw）';
-  if (host.endsWith('.mil.tw')) return '國軍網域（.mil.tw）';
-  if (host.endsWith('.go.jp')) return '日本政府機關網域（.go.jp）';
-  if (host.endsWith('.lg.jp')) return '日本地方政府網域（.lg.jp）';
+  if (host.endsWith('.gov.tw') || host === 'gov.tw') return '政府機關網站（網址以 .gov.tw 結尾）';
+  if (host.endsWith('.edu.tw')) return '學校或學術單位網站（網址以 .edu.tw 結尾）';
+  if (host.endsWith('.mil.tw')) return '國軍網站（網址以 .mil.tw 結尾）';
+  if (host.endsWith('.go.jp')) return '日本政府機關網站（網址以 .go.jp 結尾）';
+  if (host.endsWith('.lg.jp')) return '日本地方政府網站（網址以 .lg.jp 結尾）';
   return null;
 }
 
@@ -372,7 +381,7 @@ export function assessUrl(raw, ctx, extra = {}) {
   if (inner) {
     const iv = assessUrl(inner, ctx, { ...extra, depth: (extra.depth || 0) + 1 });
     if (iv.level !== 'invalid' && iv.host !== v.host) {
-      const note = { text: `這是 ${v.displayHost} 的轉址連結，點了實際會連到 ${iv.displayHost}`, weight: 0 };
+      const note = { text: `這個連結會經過 ${v.displayHost}，點了其實會到 ${iv.displayHost}`, weight: 0 };
       return SEVERITY[iv.level] >= SEVERITY[v.level]
         ? { ...iv, wrapper: v.url, reasons: [...iv.reasons.filter((r) => r.weight > 0), note, ...iv.reasons.filter((r) => r.weight === 0)] }
         : { ...v, reasons: [...v.reasons, note] };
@@ -381,11 +390,11 @@ export function assessUrl(raw, ctx, extra = {}) {
   // 電子報點擊追蹤連結
   const esp = ESP_TRACKERS[v.registrable];
   if (esp && !['official', 'gov', 'trusted', 'danger'].includes(v.level)) {
-    const reasons = [{ text: `這是電子報點擊追蹤連結（${esp}），看不到最後會連到哪裡`, weight: 15 }, ...v.reasons.filter((r) => r.weight > 0)];
+    const reasons = [{ text: `這是廣告信用的連結（${esp}），看不出最後會連到哪裡`, weight: 15 }, ...v.reasons.filter((r) => r.weight > 0)];
     let u;
     try { u = new URL(v.url); } catch { /* 已檢查過 */ }
     if (u && [...u.searchParams.keys()].some((k) => /^(e|email|mail|uid|recipient|subscriber)$/i.test(k))) {
-      reasons.push({ text: '連結帶著識別你信箱的代碼，點開會讓寄件人知道這個信箱有人在看', weight: 0 });
+      reasons.push({ text: '點開這個連結，寄件人就會知道你的信箱有人在看', weight: 0 });
     }
     const score = Math.min(100, v.score + 15);
     return { ...v, tracker: esp, score, level: levelFor(score), reasons };
@@ -410,11 +419,11 @@ function assessUrlCore(raw, ctx, extra = {}) {
 
   // 1. 使用者自訂封鎖
   const blockedHit = findDomainInSet(p.host, ctx.userBlocked);
-  if (blockedHit) return { ...out, level: 'danger', score: 100, source: 'list', reasons: [{ text: `你把「${blockedHit}」加入了自訂封鎖清單`, weight: 100 }] };
+  if (blockedHit) return { ...out, level: 'danger', score: 100, source: 'list', userBlocked: true, reasons: [{ text: `你設定過要擋住「${blockedHit}」`, weight: 100 }] };
 
   // 2. 使用者自訂信任
   const trustedHit = findDomainInSet(p.host, ctx.userTrusted);
-  if (trustedHit) return { ...out, level: 'trusted', reasons: [{ text: `你把「${trustedHit}」加入了自訂信任清單`, weight: 0 }] };
+  if (trustedHit) return { ...out, level: 'trusted', reasons: [{ text: `你設定過不要檢查「${trustedHit}」，所以我們沒有檢查它。這不代表它安全`, weight: 0 }] };
 
   // 3. 官方網站清單
   const official = lookupOfficial(p.host, ctx);
@@ -423,17 +432,17 @@ function assessUrlCore(raw, ctx, extra = {}) {
     const match = { name: site.name, category: site.category, domain };
     const lineId = lineIdFromUrl(u);
     if (lineId && ctx.lineIds.has(lineId)) {
-      return { ...out, level: 'danger', score: 100, match, reasons: [{ text: `這個 LINE 帳號「${lineId}」列在 165 詐騙 LINE ID 清單中，請不要加好友`, weight: 100 }] };
+      return { ...out, level: 'danger', score: 100, match, reasons: [{ text: `這個 LINE 帳號「${lineId}」在 165 公布的詐騙帳號名單裡，請不要加好友`, weight: 100 }] };
     }
     const ugc = matchUserContent(p.host, u.pathname);
     if (ugc) {
       return {
         ...out, level: 'platform', score: 10, match,
-        reasons: [{ text: `網域確實屬於「${site.name}」，但這是${ugc.note}，內容不代表任何官方機構。官方機構不會用這種方式要你繳費或轉帳。`, weight: 10 }],
+        reasons: [{ text: `這個連結放在「${site.name}」上面，但這一頁是別人自己做的（${ugc.note}），不是官方網頁。政府和銀行不會用這種頁面叫你繳費或轉帳。`, weight: 10 }],
       };
     }
-    const reasons = [{ text: `「${domain}」是「${site.name}」的官方網域（${site.category}）`, weight: 0 }];
-    if (u.protocol === 'http:') reasons.push({ text: '目前連線沒有加密（http），請勿輸入密碼或付款資料', weight: 0 });
+    const reasons = [{ text: `「${domain}」是「${site.name}」的官方網站（${site.category}）`, weight: 0 }];
+    if (u.protocol === 'http:') reasons.push({ text: '這次連線沒有加密，別人可能看得到你輸入的內容，請不要輸入密碼或卡號', weight: 0 });
     return { ...out, level: 'official', match, reasons };
   }
 
@@ -441,13 +450,13 @@ function assessUrlCore(raw, ctx, extra = {}) {
   const payoutFake = findDomainInSet(p.host, KNOWN_FAKES);
   if (payoutFake) {
     return { ...out, level: 'danger', score: 100, source: 'known', reasons: [{ text: `「${payoutFake}」是財政部 2025 年公布過的假普發現金網站`, weight: 100 }],
-      impersonating: { name: '普發現金登記網站', domain: null, url: null, hint: '真正的政府網站網址以 .gov.tw 結尾（臺北市為 .gov.taipei）' } };
+      impersonating: { name: '普發現金登記網站', domain: null, url: null, hint: '真正的政府網站，網址以 .gov.tw 結尾（臺北市是 .gov.taipei）' } };
   }
 
   // 4. 165 涉詐網域清單
   const fraudHit = findDomainInSet(p.host, ctx.blocklist);
   if (fraudHit) {
-    return { ...out, level: 'danger', score: 100, source: 'list', reasons: [{ text: `「${fraudHit}」列在 165 反詐騙「涉詐網域」清單中`, weight: 100 }] };
+    return { ...out, level: 'danger', score: 100, source: 'list', reasons: [{ text: `「${fraudHit}」在 165 等單位公布的詐騙網站名單裡`, weight: 100 }] };
   }
 
   // 線上清單新加入、內建版本還沒有的網站：不算官方，但也不當成冒牌；網頁內容照樣檢查
@@ -461,7 +470,7 @@ function assessUrlCore(raw, ctx, extra = {}) {
 
   // 5. 受管制的政府／學術網域（只有政府機關、學校能申請）
   const gov = govLabel(p.host);
-  if (gov) return { ...out, level: 'gov', match: { name: gov, category: '政府機關', domain: p.registrable }, reasons: [{ text: `這是${gov}，只有政府機關或學校能申請`, weight: 0 }] };
+  if (gov) return { ...out, level: 'gov', match: { name: gov, category: '政府機關', domain: p.registrable }, reasons: [{ text: `這是${gov}。這種網址只有政府機關或學校申請得到`, weight: 0 }] };
 
   // 6. 特徵分析
   const reasons = [];
@@ -499,19 +508,19 @@ function assessUrlCore(raw, ctx, extra = {}) {
   const riskyRegistrable = genericRegistrable || (TLD_RISK[tld] || 0) >= 15;
   if (/(^|\.)gov\.(tw|taipei)\./.test(p.host)) {
     // www.hl.gov.tw.cashform.net：把完整的政府網址放在前段
-    setImp(70, `把政府網址藏在網址前段，實際網域其實是 ${p.registrable}（真正的政府網址一定是以 .gov.tw 結尾）`, { name: '政府機關' }, null, 'gov');
+    setImp(70, `網址前面放了政府網址讓你安心，但其實會連到 ${p.registrable}（真正的政府網址一定以 .gov.tw 結尾）`, { name: '政府機關' }, null, 'gov');
   } else if (separated(regGovTokens) || (separated(allGovTokens) && riskyRegistrable)) {
     // gov-tw.top、mvdis.gov-tw.cc、www.gov.tw.subsidy.cc
-    setImp(70, '網址裡出現「gov.tw」字樣，但其實不是政府網域（真正的政府網址一定是以 .gov.tw 結尾）', { name: '政府機關' }, null, 'gov');
+    setImp(70, '網址裡有「gov.tw」，但不是政府網站（真正的政府網址一定以 .gov.tw 結尾）', { name: '政府機關' }, null, 'gov');
   } else if (concatenated(regGovTokens) || separated(allGovTokens) || concatenated(allGovTokens)) {
     // opengovtw.com、tw-gov.某公司.com：不是政府網域，但也可能是公民科技或廠商網站
-    setImp(45, '網址裡有「gov」「tw」字樣，但不是政府網域（政府網址一定以 .gov.tw 結尾）', { name: '政府機關' }, null, 'gov');
+    setImp(45, '網址裡有「gov」「tw」，但不是政府網站（政府網址一定以 .gov.tw 結尾）', { name: '政府機關' }, null, 'gov');
   } else if (allGovTokens.includes('nat') && allGovTokens.includes('tw')) {
-    setImp(60, '網址模仿財政部的「nat.gov.tw」，但不是政府網域', { name: '財政部' }, null, 'gov');
+    setImp(60, '網址模仿財政部的「nat.gov.tw」，但不是政府網站', { name: '財政部' }, null, 'gov');
   } else if (labelTokens.includes('gov')) {
-    setImp(35, '網址含「gov」字樣，但不是政府網域', { name: '政府機關' }, null, 'gov');
+    setImp(35, '網址裡有「gov」，但不是政府網站', { name: '政府機關' }, null, 'gov');
   } else if (subTokens.includes('gov')) {
-    setImp(20, '網址前段含「gov」字樣，但不是政府網域', { name: '政府機關' }, null, 'gov');
+    setImp(20, '網址前面有「gov」，但不是政府網站', { name: '政府機關' }, null, 'gov');
   }
 
   // 普發現金、地方加碼的假登記網站
@@ -530,13 +539,13 @@ function assessUrlCore(raw, ctx, extra = {}) {
       // secure-ctbcbank.com：前面接的是 secure、login 這類字才是典型偽裝
       const prefix = dotted.slice(1, idx).split('.').filter(Boolean);
       const typical = prefix.every((t) => BRAND_AFFIX.test(t) || URL_BAIT_WORDS.has(t));
-      setImp(typical ? 65 : 40, `用「-」把網址偽裝成「${d}」底下的網址，但實際網域是 ${p.registrable}`, site, d);
+      setImp(typical ? 65 : 40, `網址用「-」假裝成「${d}」，但其實會連到 ${p.registrable}`, site, d);
     } else if (/^[a-z]{2}\.$/.test(rest)) {
       const cc = rest.slice(0, -1);
       if (site.global && !GENERIC_CC.has(cc)) { globalCountry = true; setImp(15, `可能是「${site.name}」在其他國家的網站（${d}.${cc}）`, site, d); }
-      else setImp(45, `網址是「${d}」後面再加上「.${cc}」，並不是官方網域`, site, d);
+      else setImp(45, `網址是「${d}」後面多加了「.${cc}」，不是官方網站`, site, d);
     } else {
-      setImp(70, `把官方網址「${d}」藏在網址前段，實際網域其實是 ${p.registrable}`, site, d, 'embed');
+      setImp(70, `網址前面放了真的「${d}」讓你安心，但其實會連到 ${p.registrable}`, site, d, 'embed');
     }
   }
 
@@ -550,14 +559,14 @@ function assessUrlCore(raw, ctx, extra = {}) {
       setImp(15, `可能是「${site.name}」在其他國家的網站（.${p.suffix}），台灣官方網址是 ${domain}`, site, domain);
     } else {
       // 台灣的銀行、政府、支付機構不會換個後綴營業
-      setImp(site.sensitive ? 55 : 45, `名稱「${label}」和「${site.name}」官方網址 ${domain} 相同，但後綴不同（.${p.suffix}）`, site, domain);
+      setImp(site.sensitive ? 55 : 45, `名稱和「${site.name}」的官網 ${domain} 一樣，但結尾不一樣（這個是 .${p.suffix}）`, site, domain);
     }
   };
   for (const L of ctx.labels) {
     const name = L.site.name;
     if (uLabel === L.label) { sameName(L.site, L.domain, L.label); continue; }
     if (skel === L.skel) {
-      setImp(70, `和「${name}」官方網址 ${L.domain} 幾乎一樣，只是換了長得像的字元或加了符號`, L.site, L.domain);
+      setImp(70, `和「${name}」的官網 ${L.domain} 幾乎一樣，只換了長得很像的字，或多了符號`, L.site, L.domain);
       continue;
     }
     // 混有日文、中文字的國際化網域（playstation公式.jp），逐字比對沒有意義
@@ -568,9 +577,9 @@ function assessUrlCore(raw, ctx, extra = {}) {
     if (dist === 1) {
       const visual = visualEdit(uLabel.replace(/[-_]/g, ''), L.label);
       const w = len >= 8 ? (visual ? 60 : 40) : len === 7 ? (visual ? 45 : 35) : 20;
-      setImp(w, `和「${name}」官方網址 ${L.domain} 只差一個字`, L.site, L.domain);
+      setImp(w, `和「${name}」的官網 ${L.domain} 只差一個字`, L.site, L.domain);
     }
-    else if (dist === 2 && len >= 10) setImp(45, `和「${name}」官方網址 ${L.domain} 只差兩個字`, L.site, L.domain);
+    else if (dist === 2 && len >= 10) setImp(45, `和「${name}」的官網 ${L.domain} 只差兩個字`, L.site, L.domain);
   }
 
   // 6d. 網域名稱裡帶著官方品牌（ctbcbank-tw.com、shoppe-tw.com）
@@ -592,12 +601,12 @@ function assessUrlCore(raw, ctx, extra = {}) {
       globalSites.add(L.site.name);
       setImp(15, `可能是「${L.site.name}」在其他國家的網站（${p.registrable}）`, L.site, L.domain);
     } else if (withLabel && (plainCompanions || wrappedMatch(compactLabel, L.label))) {
-      setImp(55, `網址包含「${L.site.name}」的名稱「${L.label}」，但不是官方網域（官方是 ${L.domain}）`, L.site, L.domain);
+      setImp(55, `網址裡有「${L.site.name}」的名稱「${L.label}」，但不是官方網站（官方是 ${L.domain}）`, L.site, L.domain);
     } else if (withLabel) {
       // ife-tigerairtw：品牌名稱加上不認得的字，可能是同集團網站，也可能是冒名
-      setImp(30, `網址含「${L.site.name}」的名稱「${L.label}」，但不在官方清單中`, L.site, L.domain);
+      setImp(30, `網址裡有「${L.site.name}」的名稱「${L.label}」，但我們沒辦法確認是不是官方的`, L.site, L.domain);
     } else if (subTokens.some((t) => affixMatch(t, L.label))) {
-      setImp(subBrandWeight, `網址前段含「${L.site.name}」的名稱「${L.label}」，但實際網域是 ${p.registrable}`, L.site, L.domain);
+      setImp(subBrandWeight, `網址前面有「${L.site.name}」的名稱「${L.label}」，但其實會連到 ${p.registrable}`, L.site, L.domain);
     }
   }
   for (const { kw, site, needsAffix } of ctx.keywords) {
@@ -612,19 +621,19 @@ function assessUrlCore(raw, ctx, extra = {}) {
     if (compactLabel === kw) {
       // 關鍵字本身就是官方網域名稱（hsbc.com.hk）→ 依「後綴不同」判斷；不是網域名稱（linepay.tw）→ 直接當冒名
       if (site.labelSet.has(kw)) sameName(site, site.domains[0], kw);
-      else setImp(50, `網址就是「${site.name}」的品牌字「${kw}」，但不是官方網域`, site, site.domains[0]);
+      else setImp(50, `網址用了「${site.name}」的名字「${kw}」，但不是官方網站`, site, site.domains[0]);
       continue;
     }
     const companion = (t) => t === kw || affixMatch(t, kw) || BRAND_AFFIX.test(t) || URL_BAIT_WORDS.has(t) || site.kwSet.has(t);
     if (labelTokens.some((t) => affixMatch(t, kw)) && labelTokens.every(companion)) {
-      setImp(50, `網址含「${site.name}」相關字樣「${kw}」，但不是官方網域`, site, site.domains[0]);
+      setImp(50, `網址裡有「${site.name}」的名字「${kw}」，但不是官方網站`, site, site.domains[0]);
     } else if (wrappedMatch(compactLabel, kw)) {
-      setImp(50, `網址含「${site.name}」相關字樣「${kw}」，但不是官方網域`, site, site.domains[0]);
+      setImp(50, `網址裡有「${site.name}」的名字「${kw}」，但不是官方網站`, site, site.domains[0]);
     } else if (labelTokens.includes(kw)) {
       // cathay-cube：品牌字加上不認得的字，可能是同集團網站，也可能是冒名
-      setImp(30, `網址含「${site.name}」相關字樣「${kw}」，但不在官方清單中`, site, site.domains[0]);
+      setImp(30, `網址裡有「${site.name}」的名字「${kw}」，但我們沒辦法確認是不是官方的`, site, site.domains[0]);
     } else if (subTokens.some((t) => affixMatch(t, kw))) {
-      setImp(subBrandWeight, `網址前段含「${site.name}」相關字樣「${kw}」，但實際網域是 ${p.registrable}`, site, site.domains[0]);
+      setImp(subBrandWeight, `網址前面有「${site.name}」的名字「${kw}」，但其實會連到 ${p.registrable}`, site, site.domains[0]);
     }
   }
 
@@ -642,7 +651,7 @@ function assessUrlCore(raw, ctx, extra = {}) {
       // 品牌字後面只接 1～3 個亂碼字母（rakutenccb、rakutenxk）：正常的品牌延伸網域通常接完整單字
       const junk = where === 'prefix' && /^[bcdfghjklmnpqrstvwxz]{2,3}$/.test(rest);
       // 品牌字在結尾（ssstwitter、vapeshopee）多半是第三方工具或商店名，只算輕微線索
-      setImp(longWord ? 25 : junk ? 50 : where === 'suffix' ? 30 : typo ? 35 : 40, `網域${where === 'suffix' ? '結尾' : '開頭'}${typo ? '很像' : '就是'}「${site.name}」的「${stem}」，但不是官方網域`, site, domain);
+      setImp(longWord ? 25 : junk ? 50 : where === 'suffix' ? 30 : typo ? 35 : 40, `網址的${where === 'suffix' ? '結尾' : '開頭'}${typo ? '很像' : '就是'}「${site.name}」的「${stem}」，但不是官方網站`, site, domain);
     }
   }
 
@@ -651,7 +660,7 @@ function assessUrlCore(raw, ctx, extra = {}) {
     const pathTokens = new Set(u.pathname.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 4));
     for (const { stem, site, domain } of ctx.stems) {
       if ([...pathTokens].some((t) => t === stem || t.startsWith(stem))) {
-        setImp(30, `架站平台上的頁面用了「${site.name}」的名稱，但不是官方網站`, site, domain, 'path');
+        setImp(30, `這一頁用了「${site.name}」的名稱，但放在誰都能架站的平台上，不是官方網站`, site, domain, 'path');
         break;
       }
     }
@@ -660,7 +669,7 @@ function assessUrlCore(raw, ctx, extra = {}) {
   // 很可能是官方服務但還沒確認的網域（ibongift.com）：只提醒，不判危險
   const unconfirmed = UNCONFIRMED_SERVICE_DOMAINS[p.registrable];
   if (imp && unconfirmed) {
-    imp = { ...imp, weight: Math.min(imp.weight, 30), text: `這個網址常出現在${unconfirmed.service}的簡訊裡，可能是官方服務，但不在官方網站清單中；${unconfirmed.how}` };
+    imp = { ...imp, weight: Math.min(imp.weight, 30), text: `這個網址常出現在${unconfirmed.service}的簡訊裡，可能是真的，但我們還沒辦法確認；${unconfirmed.how}` };
   }
 
   // 電商平台上的商店：名稱像品牌，可能是官方授權商店，也可能是冒牌；只提醒確認，不直接判危險
@@ -673,57 +682,57 @@ function assessUrlCore(raw, ctx, extra = {}) {
     if (imp.site && imp.site.domains) {
       out.impersonating = { name: imp.site.name, domain: imp.domain || imp.site.domains[0], url: officialUrl(imp.site, imp.domain) };
     } else {
-      out.impersonating = { name: imp.site.name || '政府機關', domain: null, url: null, hint: '真正的政府網站網址以 .gov.tw 結尾（臺北市為 .gov.taipei）' };
+      out.impersonating = { name: imp.site.name || '政府機關', domain: null, url: null, hint: '真正的政府網站，網址以 .gov.tw 結尾（臺北市是 .gov.taipei）' };
     }
   }
 
   // 6f. 一般可疑特徵
   if (TEMP_HOSTS.has(p.registrable) || subTokens.length && /^\d{1,3}(-\d{1,3}){3}$/.test(p.sub)) {
-    reasons.push({ text: '這是主機公司給新網站的臨時網址（用 IP 位址組成），正規機構不會拿來當官網', weight: 40 });
+    reasons.push({ text: '這是主機公司給的臨時網址，正規機構不會拿來當官網', weight: 40 });
   }
-  if (p.isIp) reasons.push({ text: '網址直接用 IP 位址，正規網站幾乎不會這樣', weight: 40 });
-  if (u.username || u.password) reasons.push({ text: '網址含「@」帳號偽裝，真正前往的是 @ 後面的網站', weight: 40 });
+  if (p.isIp) reasons.push({ text: '網址是一串數字，正規網站幾乎不會這樣', weight: 40 });
+  if (u.username || u.password) reasons.push({ text: '網址裡有「@」，前面的字是騙你的，其實會連到 @ 後面的網站', weight: 40 });
   if (p.host.split('.').some((l) => l.startsWith('xn--'))) {
     const uni = toUnicodeHost(p.host);
-    if (hasMixedScripts(uni)) reasons.push({ text: `網址混用外觀相似的外文字母（實際是 ${uni}）`, weight: 45 });
-    else reasons.push({ text: `這是國際化網域（${uni}）`, weight: 10 });
+    if (hasMixedScripts(uni)) reasons.push({ text: `網址混了長得很像英文的外國字母（其實是 ${uni}）`, weight: 45 });
+    else reasons.push({ text: `這個網址用了英文以外的文字（${uni}）`, weight: 10 });
   }
   const isShortener = SHORTENERS.has(p.registrable);
   const tldRisk = isShortener || p.platform || globalCountry ? 0 : TLD_RISK[tld] || 0;
   if (tldRisk) {
     const how = tldRisk >= 30 ? '最常用' : tldRisk >= 22 ? '常用' : '較常用';
-    reasons.push({ text: `「.${tld}」是台灣詐騙網址${how}的網域後綴`, weight: tldRisk });
+    reasons.push({ text: `網址結尾是「.${tld}」，台灣的詐騙網站${how}這種結尾`, weight: tldRisk });
   }
   if (p.commerce) reasons.push({ text: `這是電商平台（${p.platform}）上的商店，商店名稱由店家自取`, weight: 0 });
-  else if (p.platform) reasons.push({ text: `架在免費架站平台（${p.platform}）上，任何人都能建立這種網址`, weight: 25 });
+  else if (p.platform) reasons.push({ text: `放在免費架站平台（${p.platform}）上，誰都能做這種網頁`, weight: 25 });
   // 一頁式購物詐騙常用架站程式的網址格式（TWNIC 停止解析的詐騙網址中，/item/代碼/數字.html 就有 134 個）
   const kitPath = ONE_PAGE_KIT_PATHS.find((re) => re.test(u.pathname + u.search));
-  if (kitPath && !p.commerce) reasons.push({ text: '網址格式和一頁式購物詐騙常用的架站程式相同，下單前請先查證賣家', weight: 30 });
+  if (kitPath && !p.commerce) reasons.push({ text: '這種網址很常見於一頁式購物詐騙，下單前請先查證賣家', weight: 30 });
   // 網域名稱小模型：只在沒有其他冒名線索時補充，且只是輔助分數
   if (ctx.labelModel && !imp && !p.isIp && !p.platform && !isShortener && p.label.length >= 3) {
     const ms = labelScore(p.label, ctx.labelModel);
-    if (ms >= ctx.labelModel.t2) reasons.push({ text: '網域名稱的拼法很像詐騙網站常見的隨機命名（本機小模型判斷）', weight: 25 });
-    else if (ms >= ctx.labelModel.t1) reasons.push({ text: '網域名稱的拼法有點像詐騙網站常見的命名（本機小模型判斷）', weight: 15 });
+    if (ms >= ctx.labelModel.t2) reasons.push({ text: '網址的名字像亂打的字，詐騙網站常這樣取名', weight: 25 });
+    else if (ms >= ctx.labelModel.t1) reasons.push({ text: '網址的名字有點像詐騙網站常取的名字', weight: 15 });
   }
-  if (isShortener) reasons.push({ text: '這是短網址，看不到真正的目的地', weight: 20 });
-  if (u.protocol === 'http:') reasons.push({ text: '連線沒有加密（http）', weight: 10 });
-  if (u.port && !['80', '443'].includes(u.port)) reasons.push({ text: `使用非標準連接埠（${u.port}）`, weight: 10 });
-  if (subTokens.length >= 4) reasons.push({ text: '網址前段有很多層，常用來把真正的網域擠到看不見的地方', weight: 10 });
+  if (isShortener) reasons.push({ text: '這是縮短過的網址，看不出真正會連到哪裡', weight: 20 });
+  if (u.protocol === 'http:') reasons.push({ text: '這個網站的連線沒有加密，別人可能看得到你輸入的內容', weight: 10 });
+  if (u.port && !['80', '443'].includes(u.port)) reasons.push({ text: `網址裡多了一個少見的數字（:${u.port}）`, weight: 10 });
+  if (subTokens.length >= 4) reasons.push({ text: '網址前面加了一長串，讓你看不到後面真正的網站', weight: 10 });
   if (p.host.length > 45) reasons.push({ text: '網址特別長', weight: 10 });
-  if ((uLabel.match(/-/g) || []).length >= 2) reasons.push({ text: '網域名稱用了多個「-」', weight: 10 });
+  if ((uLabel.match(/-/g) || []).length >= 2) reasons.push({ text: '網址的名字裡有好幾個「-」', weight: 10 });
 
   const baitTokens = new Set([...hostTokens, ...u.pathname.toLowerCase().split(/[^a-z]+/)].filter((t) => URL_BAIT_WORDS.has(t)));
-  if (baitTokens.size) reasons.push({ text: `網址含常見誘餌字（${[...baitTokens].slice(0, 3).join('、')}）`, weight: Math.min(15, baitTokens.size * 5) });
+  if (baitTokens.size) reasons.push({ text: `網址裡有詐騙常用的字：${[...baitTokens].slice(0, 3).map(baitLabel).join('、')}`, weight: Math.min(15, baitTokens.size * 5) });
 
   if (typeof extra.domainAgeDays === 'number') {
-    if (extra.domainAgeDays <= 30) reasons.push({ text: `這個網域才註冊 ${extra.domainAgeDays} 天`, weight: 40 });
-    else if (extra.domainAgeDays <= 90) reasons.push({ text: `這個網域註冊不到三個月（${extra.domainAgeDays} 天）`, weight: 20 });
+    if (extra.domainAgeDays <= 30) reasons.push({ text: `這個網址 ${extra.domainAgeDays} 天前才申請，剛申請的網址很可能是詐騙`, weight: 40 });
+    else if (extra.domainAgeDays <= 90) reasons.push({ text: `這個網址申請還不到三個月（${extra.domainAgeDays} 天）`, weight: 20 });
   }
 
   const score = Math.min(100, reasons.reduce((sum, r) => sum + r.weight, 0));
   reasons.sort((x, y) => y.weight - x.weight);
   if (!reasons.length) {
-    reasons.push({ text: '不在官方網站清單中，但也沒發現明顯可疑特徵。若這個網站要你付款、轉帳或輸入個資，請先自行確認。', weight: 0 });
+    reasons.push({ text: '沒有看到可疑的地方', weight: 0 });
   }
   return { ...out, level: levelFor(score), score, reasons };
 }
@@ -947,10 +956,10 @@ function copiedFrom(copy, ctx, base) {
     if (g) return { site: null, domain: parseHost(host).registrable, gov: g };
     return null;
   };
-  const HOW = { canonical: '網頁原始碼裡的正式網址（canonical）', ogUrl: '網頁的分享資訊（og:url）', baseHref: '網頁的基準網址（base）' };
+  const HOW = { canonical: '網頁裡留著的正式網址', ogUrl: '網頁的分享資訊', baseHref: '網頁的設定' };
   for (const k of ['canonical', 'ogUrl', 'baseHref']) {
     const o = officialOf(hostOf(copy[k]));
-    if (o) return { ...o, how: `${HOW[k]}指向 ${hostOf(copy[k])}` };
+    if (o) return { ...o, how: `${HOW[k]}寫的是 ${hostOf(copy[k])}` };
   }
   // 直接從官網載入資源：Logo、樣式表、程式算 2 分，其他圖片 1 分；累計 2 分以上才算
   const tally = new Map();
@@ -965,7 +974,7 @@ function copiedFrom(copy, ctx, base) {
     tally.set(key, prev);
   }
   const best = [...tally.values()].sort((a, b) => b.points - a.points)[0];
-  if (best && best.points >= 2) return { site: best.site, domain: best.domain, gov: best.gov, how: `網頁直接從 ${[...best.hosts][0]} 載入 Logo、樣式或程式` };
+  if (best && best.points >= 2) return { site: best.site, domain: best.domain, gov: best.gov, how: `網頁直接拿 ${[...best.hosts][0]} 的 Logo 或版面來用` };
   return null;
 }
 
@@ -973,12 +982,12 @@ function copiedFrom(copy, ctx, base) {
 function logoCopy(matches, ctx, base) {
   for (const m of matches || []) {
     if (!m) continue;
-    const how = m.kind === 'icon' ? '網站圖示（favicon）和官網的一模一樣' : '頁首的 Logo 和官網的一模一樣';
+    const how = m.kind === 'icon' ? '網站的小圖示和官網一模一樣' : '網頁上方的 Logo 和官網一模一樣';
     if (m.gov && !m.domain) return { site: null, domain: null, gov: true, how: `${how}（政府網站共用的圖示）`, viaLogo: true };
     const site = m.domain ? ctx.officialDomains.get(m.domain) : null;
     if (!site || parseHost(m.domain).registrable === base.registrable) continue;
     if (m.kind !== 'icon' && site.category === '支付') continue; // 結帳頁常放支付品牌 Logo
-    return { site, domain: m.domain, how: `${how}（圖片比對）`, viaLogo: true };
+    return { site, domain: m.domain, how: how, viaLogo: true };
   }
   return null;
 }
@@ -1063,7 +1072,7 @@ export function assessPage(signals, ctx, base) {
   const asks = [];
   if (f.card || f.cvv || f.expiry) asks.push('信用卡資料');
   if (f.bankAccount) asks.push('銀行帳號');
-  if (transfer) asks.push('轉帳／匯款');
+  if (transfer) asks.push('轉帳');
   if (storeCode) asks.push('超商代碼繳費');
   if (crypto) asks.push('虛擬貨幣轉帳');
   if (qr.pay) asks.push('掃碼付款／轉帳');
@@ -1130,7 +1139,7 @@ export function assessPage(signals, ctx, base) {
   let impersonating = base.impersonating;
   const asksText = asks.join('、');
   const add = (w, text, layer = 'content') => { reasons.push({ text, weight: w, layer }); };
-  const govImp = (name) => ({ name, domain: null, url: null, hint: '真正的政府網站網址以 .gov.tw 結尾（臺北市為 .gov.taipei）' });
+  const govImp = (name) => ({ name, domain: null, url: null, hint: '真正的政府網站，網址以 .gov.tw 結尾（臺北市是 .gov.taipei）' });
 
   if (copied) {
     const who = copied.site ? `「${copied.site.name}」官網` : copied.domain ? `政府網站 ${copied.domain}` : '政府網站';
@@ -1147,34 +1156,34 @@ export function assessPage(signals, ctx, base) {
   }
 
   if (money && claim && !claim.viaCopy) {
-    add(85, `頁面自稱是「${claim.display}」，要你提供${asksText}，但網址 ${base.displayHost} 不是「${claim.site.name}」的官方網址（官方是 ${claim.site.domains[0]}）`);
+    add(85, `頁面自稱是「${claim.display}」，要你提供${asksText}，但 ${base.displayHost} 不是「${claim.site.name}」的官方網站（官方是 ${claim.site.domains[0]}）`);
     impersonating = { name: claim.site.name, domain: claim.site.domains[0], url: officialUrl(claim.site) };
   } else if (money && govStrong) {
-    add(85, `頁面自稱是「${govStrong}」，要你提供${asksText}，但網址不是政府網域（政府網站以 .gov.tw 結尾）`);
+    add(85, `頁面自稱是「${govStrong}」，要你提供${asksText}，但這不是政府網站（政府網站的網址以 .gov.tw 結尾）`);
     impersonating = govImp(govStrong);
   } else if (money && shopPage) {
-    add(35, `這個頁面要你提供${asksText}，但網址 ${base.displayHost} 不在官方清單中，付款前請再次確認網址`);
+    add(35, `這個頁面要你提供${asksText}，但我們不認識 ${base.displayHost} 這個網站。付錢前，先確認是不是你要去的店`);
   } else if (money && govProgram) {
-    add(passingProgram ? 35 : 85, `頁面以政府的「${govProgram}」名義要你提供${asksText}，但網址不是政府網域。政府發放補助、運動幣、普發現金都不會要你先付錢或給卡號。`);
+    add(passingProgram ? 35 : 85, `頁面以政府的「${govProgram}」名義要你提供${asksText}，但這不是政府網站。政府發補助、運動幣、普發現金，都不會要你先付錢或給卡號。`);
     impersonating = govImp(`${govProgram}主辦機關`);
   } else if (money && themes.length && govBody) {
-    add(85, `頁面以「${themes[0]}」名義、提到「${govBody}」，要你提供${asksText}，但網址不是政府網域`);
+    add(85, `頁面以「${themes[0]}」名義、提到「${govBody}」，要你提供${asksText}，但這不是政府網站`);
     impersonating = govImp(govBody);
   } else if (money && benefitThemes.length) {
     add(60, `頁面以「${benefitThemes.slice(0, 2).join('、')}」等領獎名義要你提供${asksText}。正規抽獎、點數兌換不會要你先付錢或轉帳。`);
   } else if (money && payThemes.length) {
-    add(55, `頁面以「${payThemes.slice(0, 2).join('、')}」等名義要你提供${asksText}，但網址 ${base.displayHost} 不在官方清單中`);
+    add(55, `頁面以「${payThemes.slice(0, 2).join('、')}」等名義要你提供${asksText}，但我們不認識 ${base.displayHost} 這個網站`);
   } else if (money) {
-    add(35, `這個頁面要你提供${asksText}，但網址 ${base.displayHost} 不在官方清單中，付款前請再次確認網址`);
+    add(35, `這個頁面要你提供${asksText}，但我們不認識 ${base.displayHost} 這個網站。付錢前，先確認是不是你要去的店`);
   }
 
   if (!claim && !govStrong && !govProgram && (aiClaim || aiGov)) {
     const what = [...new Set([...asks, ...creds])].join('、');
     if (aiClaim && (money || (creds.length && aiClaim.site.sensitive))) {
-      add(money ? 70 : 60, `裝置端 AI 判讀：頁面自稱是「${ai.org}」（${aiClaim.site.name}），要你提供${what}，但網址 ${base.displayHost} 不是官方網址（官方是 ${aiClaim.site.domains[0]}）`);
+      add(money ? 70 : 60, `電腦裡的 AI 看過後認為：頁面自稱是「${ai.org}」（${aiClaim.site.name}），要你提供${what}，但 ${base.displayHost} 不是官方網站（官方是 ${aiClaim.site.domains[0]}）`);
       if (!impersonating) impersonating = { name: aiClaim.site.name, domain: aiClaim.site.domains[0], url: officialUrl(aiClaim.site) };
     } else if (aiGov && (money || strongCreds)) {
-      add(65, `裝置端 AI 判讀：頁面以政府機關「${aiGov}」的名義要你提供${what}，但網址不是政府網域（政府網站以 .gov.tw 結尾）`);
+      add(65, `電腦裡的 AI 看過後認為：頁面以政府機關「${aiGov}」的名義要你提供${what}，但這不是政府網站（政府網站的網址以 .gov.tw 結尾）`);
       if (!impersonating) impersonating = govImp(aiGov);
     }
   }
@@ -1187,7 +1196,7 @@ export function assessPage(signals, ctx, base) {
     const loginOnly = !strongCreds && !money && (claim ? claim.site.category === '政府機關' && !claim.viaCopy && !identityText.includes(claim.alias || '\u0000') : newsLike);
     // 「頭城鎮公所盃路跑 報名」：公所名稱是活動名稱的一部分，報名表要身分證是為了保險
     const eventForm = !claim && govStrong && !headHandout && /(?:公所|政府|縣府|市府)盃|路跑|馬拉松|比賽|競賽|研習|課程|講座|營隊|夏令營|活動報名|報名表/.test(identityText) && !(f.card || f.cvv || f.otp || f.pin || f.payoutAccount || f.bankAccount);
-    add(passing || eventForm ? 40 : loginOnly ? (headProgram && newsTitle(identityText) ? 15 : 40) : 80, `${lead}，要你輸入${creds.join('、')}，但網址不是官方網站`);
+    add(passing || eventForm ? 40 : loginOnly ? (headProgram && newsTitle(identityText) ? 15 : 40) : 80, `${lead}，要你輸入${creds.join('、')}，但這不是官方網站`);
     if (!impersonating) impersonating = claim ? { name: claim.site.name, domain: claim.site.domains[0], url: officialUrl(claim.site) } : govImp(claim || govStrong ? who : `${who}主辦機關`);
   } else if (creds.length && benefitThemes.length && !shopPage) {
     // 新聞、部落格的會員登入框：文章提到補助，但沒有要任何個資
@@ -1195,7 +1204,7 @@ export function assessPage(signals, ctx, base) {
     add(strongCreds ? 65 : memberLogin ? 10 : 40, `頁面以「${benefitThemes[0]}」名義要你輸入${creds.join('、')}。領獎或兌換點數不需要提供簡訊驗證碼或網銀帳密。`);
   }
 
-  if (framed && creds.length + asks.length && framed.host !== base.host) reasons.push({ text: `這個頁面的表單其實來自另一個網站（${framed.host}），你填的資料會送到那裡`, weight: 15, layer: 'flow' });
+  if (framed && creds.length + asks.length && framed.host !== base.host) reasons.push({ text: `這裡的表單其實是另一個網站（${framed.host}）的，你填的資料會送到那裡`, weight: 15, layer: 'flow' });
   // 整頁都是內嵌框架：框架裡的內容自己在冒充政府或機構
   for (const x of framed ? [] : frames) {
     if (!x.url || signals.isFrame) continue;
@@ -1204,7 +1213,7 @@ export function assessPage(signals, ctx, base) {
     const fl = x.fields;
     if (inner.level !== 'danger' || !p || !(fl.idNumber || fl.nhiCard || fl.payoutAccount || fl.bankAccount || fl.card || fl.pin)) continue;
     if (!((p.handout && p.handout.inTitle) || (inner.impersonating && normText(`${x.title || ''}${x.identityText || ''}`).includes(normText(inner.impersonating.name))))) continue;
-    add(85, `網頁裡嵌入了 ${x.host} 的表單：${(inner.reasons.find((r) => r.weight > 0) || { text: '這個表單很可疑' }).text}`);
+    add(85, `這裡的表單其實是 ${x.host} 的：${(inner.reasons.find((r) => r.weight > 0) || { text: '這個表單很可疑' }).text}`);
     if (!impersonating) impersonating = inner.impersonating;
     break;
   }
@@ -1216,7 +1225,7 @@ export function assessPage(signals, ctx, base) {
     if (wantsNever.length) add(30, `政府發錢只需要知道你是誰、錢匯到哪個帳號，不會跟你要${wantsNever.join('、')}`);
     const act = signals.claimAction;
     if (act && !money && !creds.length) {
-      add(newsLike ? 20 : 50, `頁面以「${handout.label}」名義叫你按「${String(act).slice(0, 12)}」，但網址 ${base.displayHost} 不是政府網域（政府網站以 .gov.tw 結尾，臺北市為 .gov.taipei）`);
+      add(newsLike ? 20 : 50, `頁面以「${handout.label}」名義叫你按「${String(act).slice(0, 12)}」，但 ${base.displayHost} 不是政府網站（政府網站的網址以 .gov.tw 結尾，臺北市是 .gov.taipei）`);
     }
     // 「加 LINE 由專員協助登記」：看連結自己的文字（和旁邊一小段）
     const chatAsk = headHandout && links.chat && CHAT_CLAIM.test(normText(links.chatText)) && !CHAT_PROMO.test(normText(links.chatText));
@@ -1226,14 +1235,14 @@ export function assessPage(signals, ctx, base) {
     if (chatAsk) add(newsLike ? 30 : 70, `頁面要你加 LINE 辦「${handout.label}」。政府不會用 LINE 受理登記，也沒有委託任何人代辦`);
     // 只要姓名和手機：先收名單，之後再假冒專員打電話來
     if (headHandout && f.contact && !newsLike && !newsTitle(identityText) && !money && !creds.length && !/抽獎|抽中|商城|購物|優惠|折扣|全館/.test(titleText)) {
-      add(35, `頁面以「${handout.label}」名義收集你的姓名和手機，但網址不是政府網域`);
+      add(35, `頁面以「${handout.label}」名義收集你的姓名和手機，但這不是政府網站`);
     }
     // 頁面談普發，登記表單卻是任何人都能建立的線上表單
     const formHost = (signals.gateways || []).find((h) => /^(?:docs\.google\.com|forms\.gle|forms\.office\.com|forms\.cloud\.microsoft|(?:www\.)?surveycake\.com|(?:[\w-]+\.)?(?:typeform\.com|jotform\.com|beclass\.com))$/.test(h));
-    if (headHandout && !newsLike && formHost && act) add(65, `頁面以「${handout.label}」為題，登記表單卻是任何人都能建立的線上表單（${formHost}）`);
+    if (headHandout && !newsLike && formHost && act) add(65, `頁面以「${handout.label}」為題，登記表單卻是誰都能做的線上表單（${formHost}）`);
     const hosting = parseHost(base.host).platform;
     if (headHandout && !newsLike && base.level === 'platform' && !money && !creds.length) {
-      add(/\/forms?\/|forms\.gle/.test(base.url || '') ? 65 : 30, `頁面以「${handout.label}」為題，卻放在任何人都能建立的平台上。政府不會用這種頁面讓你登記領錢`);
+      add(/\/forms?\/|forms\.gle/.test(base.url || '') ? 65 : 30, `頁面以「${handout.label}」為題，卻放在誰都能做網頁的平台上。政府不會用這種頁面讓你登記領錢`);
     } else if (headHandout && !newsLike && hosting && !/^(?:blogspot\.com|wordpress\.com|notion\.site|gitbook\.io)$/.test(hosting)) {
       add(40, `頁面以「${handout.label}」為題，卻架在免費架站平台（${hosting}）上。政府網站不會架在這裡`);
     }
@@ -1246,7 +1255,7 @@ export function assessPage(signals, ctx, base) {
   }
 
   if (base.level === 'platform' && (money || creds.length)) {
-    add(80, `這是任何人都能建立的頁面，卻要你提供${[...new Set([...asks, ...creds])].join('、')}。官方機構不會用這種方式收費或要密碼。`);
+    add(80, `這一頁誰都能做，卻要你提供${[...new Set([...asks, ...creds])].join('、')}。官方機構不會用這種方式收費或要密碼。`);
   }
 
   // 165 詐騙 LINE ID
@@ -1255,14 +1264,14 @@ export function assessPage(signals, ctx, base) {
 
   // 資料被直接送到 Telegram／Discord（詐騙套件常見做法）
   if (signals.exfil) {
-    add(money || creds.length ? 80 : 40, `這個網頁的程式會把資料直接傳到 ${signals.exfil}，正規網站不會這樣收集資料`, 'flow');
+    add(money || creds.length ? 80 : 40, `這個網頁會把你填的資料直接傳到 ${signals.exfil}，正規網站不會這樣做`, 'flow');
   }
 
   // 要你下載 APK 安裝檔
   if (links.apk) {
     const who = claim ? claim.display : govStrong || govProgram;
-    if (who) add(80, `頁面以「${who}」名義要你下載安裝 App 安裝檔（APK）。官方 App 只會在 Google Play、App Store 上架。`);
-    else add(40, '頁面要你直接下載安裝 App 安裝檔（APK），可能是惡意程式。請到 Google Play、App Store 下載正規 App。');
+    if (who) add(80, `頁面以「${who}」名義要你直接下載 App 來安裝（APK 檔）。官方 App 只會在 Google Play、App Store 上架。`);
+    else add(40, '頁面要你直接下載 App 來安裝（APK 檔），可能是惡意程式。請到 Google Play、App Store 下載正規 App。');
   }
 
   // 假投資導流頁
@@ -1292,7 +1301,7 @@ export function assessPage(signals, ctx, base) {
   const live = signals.exfilLive;
   const liveGateway = live && live.host ? hostIn(String(live.host).toLowerCase(), GATEWAY_HOSTS) : null;
   if (live && live.host && liveGateway) {
-    reasons.push({ text: `你輸入的卡號交給正規金流（${liveGateway}）處理`, weight: 0 });
+    reasons.push({ text: `你的卡號是交給專門處理刷卡的公司（${liveGateway}）。這只代表刷卡方式正常，不代表店家可信`, weight: 0 });
   } else if (live && live.host) {
     const what = live.kind === 'otp' ? '驗證碼' : '卡號';
     if (live.beforeSubmit && live.kind !== 'otp') {
@@ -1324,15 +1333,15 @@ export function assessPage(signals, ctx, base) {
   // 正規金流 vs 自製刷卡表單
   const gatewayName = (signals.gateways || []).map((h) => hostIn(h, GATEWAY_HOSTS)).find(Boolean);
   if (f.card && !gatewayName) {
-    add(15, '卡號直接輸入在這個網站自己做的表單裡，不是交給綠界、藍新、TapPay 這類正規金流處理');
+    add(15, '你的卡號會直接交到這個網站手上，沒有經過專門處理刷卡的公司');
   } else if (gatewayName) {
-    reasons.push({ text: `刷卡欄位由正規金流（${gatewayName}）提供`, weight: 0 });
+    reasons.push({ text: `刷卡的地方由專門處理刷卡的公司（${gatewayName}）提供。這只代表刷卡方式正常，不代表店家可信`, weight: 0 });
   }
 
   // 假的信用卡 3D 驗證頁：真正的 3D 驗證由發卡銀行或驗證服務商處理
   if (/3\s*D\s*(驗證|認證|安全|密碼)|3-?D\s*Secure|Verified by Visa|SecureCode|Identity Check|J\/Secure|SafeKey|ProtectBuy/i.test(rawAll)
       && (f.otp || f.password || f.card) && !hostIn(base.host, ACS_HOSTS)) {
-    add(75, `這是假的信用卡 3D 驗證頁：真正的 3D 驗證由你的發卡銀行處理，網址會是銀行或驗證服務商的網域，不會是 ${base.displayHost}`);
+    add(75, `這是假的刷卡驗證頁：真正的驗證由你的發卡銀行處理，網址會是銀行的，不會是 ${base.displayHost}`);
     if (!impersonating) impersonating = { name: '信用卡發卡銀行', domain: null, url: null, hint: '請打信用卡背面的客服電話確認，不要在這個頁面輸入驗證碼' };
   }
 
@@ -1343,7 +1352,7 @@ export function assessPage(signals, ctx, base) {
   }
 
   // 沒加密、資料送到別的網站
-  if (signals.isHttp && (money || creds.length)) add(25, '連線沒有加密（http），卻要你輸入付款或登入資料');
+  if (signals.isHttp && (money || creds.length)) add(25, '這個網站的連線沒有加密，卻要你輸入付款或登入資料，別人可能看得到');
   const foreign = (signals.formHosts || []).map((h) => parseHost(h).registrable).find((r) => r && r !== base.registrable);
   if (foreign && (money || creds.length)) add(15, `你填的資料會被送到另一個網站（${foreign}）`, 'flow');
 
@@ -1370,12 +1379,12 @@ export function assessPage(signals, ctx, base) {
 
   // ── 資料流向：你輸入的資料最後被送到哪裡 ──
   const COLLECTORS = [
-    { re: /^script\.google(usercontent)?\.com$/, need: (x) => x.macros || /googleusercontent/.test(x.host), name: 'Google Apps Script（任何人都能架設的資料收集程式）', strong: true },
+    { re: /^script\.google(usercontent)?\.com$/, need: (x) => x.macros || /googleusercontent/.test(x.host), name: '誰都能架設的資料收集程式（Google Apps Script）', strong: true },
     { re: /(^|\.)(formspree\.io|getform\.io|formsubmit\.co|usebasin\.com|formcarry\.com|form\.taxi|formbold\.com|staticforms\.xyz)$/, name: '線上表單收集服務', strong: true },
-    { re: /(^|\.)(webhook\.site|requestcatcher\.com|beeceptor\.com|requestbin\.(com|net)|hookdeck\.com)$|\.pipedream\.net$|\.m\.pipedream\.net$/, name: '接收任意資料的測試網址（webhook）', strong: true },
+    { re: /(^|\.)(webhook\.site|requestcatcher\.com|beeceptor\.com|requestbin\.(com|net)|hookdeck\.com)$|\.pipedream\.net$|\.m\.pipedream\.net$/, name: '專門用來接收資料的測試網址', strong: true },
     { re: /^api\.telegram\.org$/, name: 'Telegram 機器人', strong: true },
     { re: /(^|\.)discord(app)?\.com$/, name: 'Discord', strong: true },
-    { re: /(^|\.)(ngrok\.io|ngrok-free\.app|ngrok\.app|trycloudflare\.com|loca\.lt|serveo\.net)$/, name: '臨時通道（把資料轉到某台個人電腦）', strong: true },
+    { re: /(^|\.)(ngrok\.io|ngrok-free\.app|ngrok\.app|trycloudflare\.com|loca\.lt|serveo\.net)$/, name: '某台個人電腦', strong: true },
     { re: /\.firebaseio\.com$|\.firebasedatabase\.app$/, name: 'Firebase 即時資料庫', strong: false },
     { re: /\.supabase\.co$/, name: 'Supabase 資料庫', strong: false },
     { re: /(^|\.)(sheetdb\.io|sheet\.best|sheety\.co|nocodeapi\.com|sheetmonkey\.io)$/, name: '寫進試算表的 API', strong: false },
@@ -1385,35 +1394,35 @@ export function assessPage(signals, ctx, base) {
     const c = COLLECTORS.find((k) => k.re.test(x.host) && (!k.need || k.need(x)));
     const ip = isIp(x.host);
     const gw = hostIn(x.host, GATEWAY_HOSTS);
-    deep.flow.push({ host: x.host, via: x.via, kind: c ? c.name : ip ? 'IP 位址' : gw ? `正規金流（${gw}）` : null });
+    deep.flow.push({ host: x.host, via: x.via, kind: c ? c.name : ip ? '一串數字的網址' : gw ? `專門處理刷卡的公司（${gw}）` : null });
     if (c && !deep.flowFlagged) {
       deep.flowFlagged = true;
       if (sensitive) add(c.strong ? 80 : 45, `你在這頁填的資料會被送到「${c.name}」（${x.host}），不是銀行或繳費系統。正規機構不會這樣收款或收集個資`, 'flow');
       else if (c.strong) add(20, `這個網頁會把資料送到「${c.name}」（${x.host}）`, 'flow');
     } else if (ip && sensitive && !deep.ipFlagged) {
       deep.ipFlagged = true;
-      add(50, `你在這頁填的資料會被直接送到一個 IP 位址（${x.host}），正規網站不會這樣做`, 'flow');
+      add(50, `你在這頁填的資料會被送到一串數字的網址（${x.host}），正規網站不會這樣做`, 'flow');
     }
   }
 
   // ── 網頁行為 ──
   if (beh.clipboard && beh.clipboard.keyword) {
-    add(90, `這個網頁偷偷把一段電腦指令（${beh.clipboard.keyword}）複製到你的剪貼簿。這是「假驗證」詐騙：接著會叫你按 Win+R 貼上執行，電腦就會被裝上竊取帳密的程式。千萬不要貼上`, 'behavior');
+    add(90, `這個網頁偷偷幫你複製了一段電腦指令（${beh.clipboard.keyword}）。這是「假驗證」詐騙：接著會叫你按 Win+R 再貼上，電腦就會被裝上偷帳號密碼的程式。千萬不要貼上`, 'behavior');
   }
   if (vis.clickFix) {
-    add(beh.clipboard ? 30 : 70, '網頁要你按 Win+R（或打開終端機）、貼上、再按 Enter 來「驗證」。正規網站的驗證不會要你在電腦上執行任何東西，這是安裝惡意程式的手法', 'behavior');
+    add(beh.clipboard ? 30 : 70, '網頁要你按 Win+R、貼上、再按 Enter 來「驗證」。正規網站的驗證不會要你這樣做，這是騙你裝惡意程式的手法', 'behavior');
   }
-  if (beh.backTrap) add(sensitive ? 40 : 20, '網頁一進來就塞了好幾筆瀏覽紀錄，讓你按「上一頁」也離不開，這是詐騙頁困住人的手法', 'behavior');
-  if (beh.debuggerTrap) add(sensitive ? 25 : 10, '網頁設下陷阱，阻止別人打開開發者工具檢查它', 'behavior');
-  if (beh.unloadTrap && sensitive) add(10, '你要離開時，網頁會跳出視窗挽留', 'behavior');
-  if (beh.blockContext && sensitive) add(5, '網頁封鎖了滑鼠右鍵', 'behavior');
+  if (beh.backTrap) add(sensitive ? 40 : 20, '這個網頁讓你按「上一頁」也離不開，這是詐騙網頁困住人的手法', 'behavior');
+  if (beh.debuggerTrap) add(sensitive ? 25 : 10, '這個網頁會阻止別人檢查它', 'behavior');
+  if (beh.unloadTrap && sensitive) add(10, '你要離開時，網頁會跳出視窗留住你', 'behavior');
+  if (beh.blockContext && sensitive) add(5, '網頁不讓你按滑鼠右鍵', 'behavior');
 
   // ── 畫面偽造：網頁裡畫出來的網址列、頁首寫的官方網址、整頁圖片化 ──
   for (const b of (vis.urlBars || []).slice(0, 3)) {
     if (!b || typeof b.host !== 'string') continue;
     const off = officialOf(b.host);
     if (off && off.sensitive) {
-      add(sensitive ? 90 : 50, `網頁裡畫了一個假的網址列（${b.how}），上面顯示 ${b.host}，但你真正所在的網址是 ${base.displayHost}。真正的網址只看瀏覽器最上方的網址列`, 'visual');
+      add(sensitive ? 90 : 50, `網頁裡畫了一個假的網址列（${b.how}），上面顯示 ${b.host}，但你其實在 ${base.displayHost}。要看真正的網址，只看瀏覽器最上面那一條`, 'visual');
       if (!impersonating) impersonating = { name: off.name, domain: off.domain, url: off.url };
       break;
     }
@@ -1422,14 +1431,14 @@ export function assessPage(signals, ctx, base) {
     if (!s || typeof s.host !== 'string' || !sensitive) continue;
     const off = officialOf(s.host);
     if (off && off.sensitive) {
-      add(35, `頁首寫著官方網址「${s.host}」讓你安心，但你實際所在的網址是 ${base.displayHost}`, 'visual');
+      add(35, `網頁上方寫著官方網址「${s.host}」讓你安心，但你其實在 ${base.displayHost}`, 'visual');
       if (!impersonating) impersonating = { name: off.name, domain: off.domain, url: off.url };
       break;
     }
   }
   const anyInput = f.card || f.cvv || f.password || f.otp || f.idNumber || f.bankAccount || f.pin;
   if (anyInput && typeof vis.textChars === 'number' && vis.textChars < 200 && vis.imageRatio >= 0.5) {
-    add(35, `網頁幾乎都是圖片、文字很少（${vis.textChars} 個字），卻要你輸入${[...new Set([...asks, ...creds])].join('、') || '資料'}。詐騙常把官網截圖當背景，讓文字檢查看不出它自稱是誰`, 'visual');
+    add(35, `網頁幾乎都是圖片、文字很少（${vis.textChars} 個字），卻要你輸入${[...new Set([...asks, ...creds])].join('、') || '資料'}。詐騙常拿官網的截圖當背景`, 'visual');
   }
 
   // ── 來源鏈：你是怎麼來到這一頁的 ──
@@ -1452,13 +1461,13 @@ export function assessPage(signals, ctx, base) {
     if (!hopFlagged && (v.source === 'list' || v.level === 'danger')) {
       hopFlagged = true;
       const why = (v.reasons.find((r) => r.weight > 0) || {}).text || '';
-      add(e.via === 'from' ? 50 : 70, `你是${e.via === 'from' ? '從' : '經過'} ${v.displayHost} ${e.via === 'from' ? '點過來' : '轉址過來'}的：${why}`, 'chain');
+      add(e.via === 'from' ? 50 : 70, `你是${e.via === 'from' ? '從' : '經過'} ${v.displayHost} ${e.via === 'from' ? '點過來' : '轉過來'}的：${why}`, 'chain');
     }
     if (['server', 'client'].includes(e.via) && !SHORTENERS.has(reg) && !ESP_TRACKERS[reg] && !['official', 'gov'].includes(v.level) && !hopRegs.includes(reg)) hopRegs.push(reg);
     if (SHORTENERS.has(reg)) deep.shortener = h;
   }
-  if (hopRegs.length >= 2) add(20, `經過 ${hopRegs.length} 個網站轉址才到這裡（${hopRegs.join(' → ')}），詐騙常用多層轉址躲避檢查`, 'chain');
-  if (deep.shortener && sensitive) add(10, `是用短網址（${deep.shortener}）連過來的，看不出真正的目的地`, 'chain');
+  if (hopRegs.length >= 2) add(20, `中間跳了 ${hopRegs.length} 個網站才到這裡（${hopRegs.join(' → ')}），詐騙常這樣躲避檢查`, 'chain');
+  if (deep.shortener && sensitive) add(10, `你是從縮短過的網址（${deep.shortener}）連過來的，那種網址看不出真正會連到哪裡`, 'chain');
   if (origin && sensitive) add(15, `你是從${origin}裡的連結點進來的，這個網頁又要你付款或輸入密碼；正規機構不會用訊息裡的連結叫你繳費或登入`, 'chain');
 
   // 最強的一條全額計分，其餘線索減半累加
@@ -1477,7 +1486,7 @@ export function assessPage(signals, ctx, base) {
     reasons: [...reasons, ...base.reasons.filter((r) => r.weight > 0 || !reasons.length).map((r) => (r.layer ? r : { ...r, layer: 'url' }))].sort((a, b) => b.weight - a.weight),
     impersonating,
     page: {
-      asks, creds, claim: claim ? claim.site.name : govStrong || govProgram, themes: themes.slice(0, 5), weight, apk: Boolean(links.apk),
+      asks, creds, shop: !themes.length && (shopPage || (!claim && !govStrong && !govProgram && /購物車|結帳|訂單|運費|商品/.test(allNorm))), claim: claim ? claim.site.name : govStrong || govProgram, themes: themes.slice(0, 5), weight, apk: Boolean(links.apk),
       investment: guarantee.length > 0, copied: copied ? copied.how : null, gateway: gatewayName || null, amount,
       qr: qr.items.length ? qr.items.slice(0, 5) : null,
       flow: deep.flow.length ? deep.flow.slice(0, 10) : null,
@@ -1756,9 +1765,9 @@ export function assessMessage(text, ctx, options = {}) {
     const free = FREE_MAIL.has(domain);
     const claimOk = claim && claim.site.domains.some((d) => domain === d || domain.endsWith('.' + d));
     let problem = null;
-    if (claim && !claimOk) problem = free ? `用免費信箱（${domain}）自稱「${claim.display}」，正規機構不會這樣寄信` : `寄件人網域 ${domain} 不是「${claim.site.name}」的官方網域（官方是 ${claim.site.domains[0]}）`;
-    else if (gov && !['gov', 'official'].includes(sv.level) && (leads(govName) || GOV_SENDER.test(sender.name) || (handout && personal && !promo))) problem = `以「${gov}」名義寄信，寄件人網域 ${domain} 卻不是政府網域`;
-    else if (sv.level === 'danger') problem = `寄件人網域 ${domain} 本身就很可疑：${sv.reasons[0] && sv.reasons[0].text}`;
+    if (claim && !claimOk) problem = free ? `用免費信箱（${domain}）自稱「${claim.display}」，正規機構不會這樣寄信` : `寄件人的信箱 @${domain} 不是「${claim.site.name}」的（官方是 ${claim.site.domains[0]}）`;
+    else if (gov && !['gov', 'official'].includes(sv.level) && (leads(govName) || GOV_SENDER.test(sender.name) || (handout && personal && !promo))) problem = `以「${gov}」名義寄信，寄件人的信箱 @${domain} 卻不是政府的`;
+    else if (sv.level === 'danger') problem = `寄件人的信箱 @${domain} 很可疑：${sv.reasons[0] && sv.reasons[0].text}`;
     sender = { ...sender, domain, level: sv.level, free, problem };
   }
 
@@ -1768,7 +1777,7 @@ export function assessMessage(text, ctx, options = {}) {
     const v = assessUrl(u, ctx);
     if (['official', 'gov', 'trusted', 'skip', 'invalid'].includes(v.level)) {
       if (handout && v.level === 'gov' && guide.notYet && handout.scope !== 'local') {
-        v.reasons.push({ text: `這是政府網域，但${guide.items[0].name}`, weight: 0 });
+        v.reasons.push({ text: `這是政府網站，但${guide.items[0].name}`, weight: 0 });
       }
       // 社群、雲端服務是「官方」的，但上面的貼文、檔案任何人都能放
       if (handout && v.level === 'official' && v.match && v.match.category !== '政府機關' && !sharing && !promo) {
@@ -1777,7 +1786,7 @@ export function assessMessage(text, ctx, options = {}) {
         if (apk || (place && (personal || act))) {
           const w = apk ? 80 : 40;
           return { ...v, level: levelFor(w), score: w, channels: { topic: guide.topic, items: guide.items },
-            reasons: [{ weight: w, text: apk ? `訊息以「${handout.label}」名義要你下載安裝程式。政府發錢不用安裝任何程式` : `${v.match.name}是正常網站，但上面的頁面和檔案任何人都能放。政府不會用這裡讓你登記「${handout.label}」` }, ...v.reasons] };
+            reasons: [{ weight: w, text: apk ? `訊息以「${handout.label}」名義要你下載安裝程式。政府發錢不用安裝任何程式` : `${v.match.name}是正常網站，但上面的頁面和檔案誰都能放。政府不會用這裡讓你登記「${handout.label}」` }, ...v.reasons] };
         }
       }
       if (claim && v.match && !claim.site.domains.some((d) => v.host === d || v.host.endsWith('.' + d)) && v.level === 'official') {
@@ -1791,15 +1800,15 @@ export function assessMessage(text, ctx, options = {}) {
     const byHandout = handout && !(claim && claim.site.category !== '政府機關' && leads(claim.alias || claim.display));
     if (byHandout) {
       const weight = handoutWeight(v);
-      const who = handout.gov ? `${handout.gov.place}政府的網址是 www.${handout.gov.domain}` : '政府網站以 .gov.tw 結尾（臺北市為 .gov.taipei）';
+      const who = handout.gov ? `${handout.gov.place}政府的網址是 www.${handout.gov.domain}` : '政府網站的網址以 .gov.tw 結尾（臺北市是 .gov.taipei）';
       extra.push({ weight, text: promo ? `訊息提到「${handout.label}」，看起來是商家促銷，連結不是政府網站`
         : sharing ? `訊息在轉述「${handout.label}」的消息，連結 ${v.displayHost} 不是政府網站。要登記或領取，請自己輸入政府網址查公告`
-          : `訊息以「${handout.label}」名義要你點連結，但連結 ${v.displayHost} 不是政府網域。${who}` });
+          : `訊息以「${handout.label}」名義要你點連結，但 ${v.displayHost} 不是政府網站。${who}` });
       if (guide.notYet && !sharing && !promo && (personal || act)) extra.push({ weight: 25, text: `${guide.items[0].name}。現在就叫你登記或領取的，都不是政府` });
-      if (weight >= 40) imp = handout.gov ? { name: `${handout.gov.place}政府`, domain: handout.gov.domain, url: `https://www.${handout.gov.domain}/` } : { name: `${handout.label}主辦機關`, domain: null, url: null, hint: '真正的政府網站網址以 .gov.tw 結尾（臺北市為 .gov.taipei）' };
+      if (weight >= 40) imp = handout.gov ? { name: `${handout.gov.place}政府`, domain: handout.gov.domain, url: `https://www.${handout.gov.domain}/` } : { name: `${handout.label}主辦機關`, domain: null, url: null, hint: '真正的政府網站，網址以 .gov.tw 結尾（臺北市是 .gov.taipei）' };
     } else if (claim && v.tracker) {
       // 正規公司也會用電子報服務寄信，所以只提醒；有其他線索才升為危險
-      extra.push({ weight: 50, text: `訊息自稱「${claim.display}」，但連結是電子報追蹤連結，看不到最後會連到哪裡。請直接到「${claim.site.name}」官方網站或 App 查詢（官方是 ${claim.site.domains[0]}）` });
+      extra.push({ weight: 50, text: `訊息自稱「${claim.display}」，但連結看不出最後會連到哪裡。請直接到「${claim.site.name}」官方網站或 App 查詢（官方是 ${claim.site.domains[0]}）` });
       imp = { name: claim.site.name, domain: claim.site.domains[0], url: officialUrl(claim.site) };
     } else if (claim && claim.site.category === '政府機關' && sharing && !handout) {
       // 轉貼新聞、評論（「縣政府說要等議會通過，你看這篇」）：提醒連結不是政府網站就好
@@ -1807,15 +1816,15 @@ export function assessMessage(text, ctx, options = {}) {
     } else if (claim) {
       // 只是提到名稱（「在玉山銀行旁邊的餐廳」），沒有自稱、沒有要你做什麼 → 提醒就好
       const mention = !leads(claim.alias || claim.display) && !act && !asks.length && !themes.length && !pressure && !personal && !obfuscated;
-      extra.push({ weight: mention ? 40 : 85, text: `訊息自稱「${claim.display}」，但連結 ${v.displayHost} 不是「${claim.site.name}」的官方網址（官方是 ${claim.site.domains[0]}）` });
+      extra.push({ weight: mention ? 40 : 85, text: `訊息自稱「${claim.display}」，但連結 ${v.displayHost} 不是「${claim.site.name}」的官方網站（官方是 ${claim.site.domains[0]}）` });
       imp = { name: claim.site.name, domain: claim.site.domains[0], url: officialUrl(claim.site) };
     } else if (gov && !leads(gov) && !act && !asks.length && !themes.length && !pressure && !personal) {
       // 「約市政府見，餐廳在這 https://…」：只是地點或話題，不加分
     } else if (gov) {
-      extra.push({ weight: 85, text: `訊息以「${gov}」名義要你點連結，但連結不是政府網域。政府網站以 .gov.tw 結尾（臺北市為 .gov.taipei）` });
-      imp = { name: gov, domain: null, url: null, hint: '真正的政府網站網址以 .gov.tw 結尾（臺北市為 .gov.taipei）' };
+      extra.push({ weight: 85, text: `訊息以「${gov}」名義要你點連結，但那不是政府網站。政府網站的網址以 .gov.tw 結尾（臺北市是 .gov.taipei）` });
+      imp = { name: gov, domain: null, url: null, hint: '真正的政府網站，網址以 .gov.tw 結尾（臺北市是 .gov.taipei）' };
     } else if (themes.length) {
-      extra.push({ weight: 50, text: `訊息以「${themes.slice(0, 2).join('、')}」為由要你點連結，但連結不在官方清單中` });
+      extra.push({ weight: 50, text: `訊息以「${themes.slice(0, 2).join('、')}」為由要你點連結，但我們不認識那個網站` });
     }
     if (secrets.length && pressure) {
       extra.push({ weight: 65, text: `訊息要你點連結後提供${secrets.join('、')}，還用時間限制、好處或停權來催你。正規機構不會用簡訊或信件連結跟你要這些。` });
@@ -1826,9 +1835,9 @@ export function assessMessage(text, ctx, options = {}) {
     }
     const refund = themes.find((t) => /還付|退款|退費|退稅|給付|refund/i.test(t));
     if (refund) extra.push({ weight: claim || gov ? 25 : 35, text: `以「${refund}」為由要你點連結確認。真正的退稅、退款會直接退回原付款方式或帳戶，不需要你點信件或簡訊裡的連結` });
-    else if (claim && themes.length && v.tracker) extra.push({ weight: 25, text: `以「${themes[0]}」為由要你點追蹤連結確認資料` });
-    if (obfuscated) extra.push({ weight: 30, text: `寄件人或內文把「${claim.display}」拆開、混入字元（${obfuscated}），這是躲過垃圾信過濾的手法` });
-    if (hiddenChars) extra.push({ weight: 30, text: `內文的字中間藏了 ${hiddenChars} 處看不見的字元，這是躲過垃圾信過濾的手法，正規通知不會這樣做` });
+    else if (claim && themes.length && v.tracker) extra.push({ weight: 25, text: `以「${themes[0]}」為由要你點連結確認資料，但看不出會連到哪裡` });
+    if (obfuscated) extra.push({ weight: 30, text: `寄件人或內文把「${claim.display}」拆開寫（${obfuscated}），這是躲過垃圾信過濾的手法` });
+    if (hiddenChars) extra.push({ weight: 30, text: `內文藏了 ${hiddenChars} 個看不見的字，這是躲過垃圾信過濾的手法，正規通知不會這樣做` });
     if (sender && sender.problem) extra.push({ weight: 40, text: sender.problem });
     if (disguised) extra.push({ weight: 30, text: '訊息把網址裡的「.」換成別的符號，要你自己改回來。這是躲過過濾的手法，正規通知不會這樣寫網址' });
     if (guarantee.length) extra.push({ weight: 60, text: `訊息宣稱「${guarantee[0]}」。合法投資不會保證獲利，這是假投資常見話術` });
@@ -1848,8 +1857,8 @@ export function assessMessage(text, ctx, options = {}) {
 
   const payout = handoutNotes(clean, handout, options.now);
   const notes = [...payout.notes, ...messageNotesFor(clean, norm, guarantee, themes)];
-  if (hiddenChars) notes.unshift(`內文藏了 ${hiddenChars} 處看不見的字元（例如「Andr​oid」看起來正常，其實中間夾了零寬字元），這是詐騙信躲過濾的手法。`);
-  if (obfuscated) notes.unshift(`寄件人或內文把「${claim.display}」拆開、混入字元（${obfuscated}），這是詐騙信躲過濾的手法。`);
+  if (hiddenChars) notes.unshift(`內文藏了 ${hiddenChars} 個看不見的字，這是詐騙信躲過濾的手法。`);
+  if (obfuscated) notes.unshift(`寄件人或內文把「${claim.display}」拆開寫（${obfuscated}），這是詐騙信躲過濾的手法。`);
   if (sender && sender.problem) notes.unshift(sender.problem);
   return {
     items, noUrl: !urls.length, messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender,

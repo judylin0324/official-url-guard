@@ -61,11 +61,11 @@ test('Logo 比對：網站圖示和中國信託一樣、又要卡號 → 危險�
   const logo = [{ site: '中國信託商業銀行', domain: 'ctbcbank.com', kind: 'icon', distance: 1 }];
   const v = page('https://card-service-tw.com/verify', { title: '信用卡驗證', bodyText: '請輸入卡號', fields: { card: true }, logo });
   assert.equal(v.level, 'danger');
-  assert.match(v.reasons[0].text, /中國信託.*網站圖示.*圖片比對/);
+  assert.match(v.reasons[0].text, /中國信託.*小圖示和官網一模一樣/);
   assert.equal(v.impersonating.domain, 'ctbcbank.com');
   const news = page('https://some-news-site.com/article', { title: '銀行新聞', bodyText: '中信銀今日宣布', logo });
   assert.notEqual(news.level, 'danger');
-  assert.ok(!news.reasons.some((r) => r.weight > 0 && /圖片比對|網站圖示/.test(r.text)));
+  assert.ok(!news.reasons.some((r) => r.weight > 0 && /小圖示|Logo 和官網/.test(r.text)));
   // 結帳頁上的支付品牌 Logo（不是網站圖示）不算
   const shop = page('https://my-handmade-shop.com/checkout', { title: '結帳', bodyText: '', fields: { card: true }, logo: [{ site: '街口支付', domain: 'jkopay.com', kind: 'logo', distance: 2 }] });
   assert.notEqual(shop.level, 'danger');
