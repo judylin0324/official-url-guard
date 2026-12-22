@@ -1,3 +1,4 @@
+import { warningTarget } from '../lib/warning-target.js';
 import { renderVerdict, messageNodes, rescueNode, h, send, ageLabel, handoutList, reportSite, REPORT_NOTE, FEEDBACK_NOTE, levelInfo } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +12,29 @@ async function currentTab() {
   return tab;
 }
 
+/** 告訴網頁上的守門員設定改了：不用重新整理，填到一半的資料才不會不見。網頁沒有回應才重新整理 */
+async function tellPage(tab, type) {
+  if (!tab) return;
+  const r = await chrome.tabs.sendMessage(tab.id, { type }, { frameId: 0 }).catch(() => null);
+  if (!r) chrome.tabs.reload(tab.id);
+}
+
+/**
+ * 網頁上的守門員有沒有在工作：裝好以前就開著的分頁，要重新整理才會開始檢查。
+ * 還在載入、或瀏覽器不讓任何擴充功能進去的網站（應用程式商店），不算。
+ */
+async function pageAlive(tab) {
+  if (tab.status === 'loading' || /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)/.test(tab.url)) return true;
+  const ping = chrome.tabs.sendMessage(tab.id, { type: 'ping' }, { frameId: 0 }).then(() => true, () => false);
+  return Promise.race([ping, new Promise((r) => setTimeout(() => r(true), 1500))]); // 網頁很忙、沒空回答：不要誤報
+}
+function reloadNotice(tab, text) {
+  return h('div', { class: 'notice', id: 'notYet' }, [
+    h('p', {}, [h('b', { text }), '重新整理之後就會開始檢查。填到一半的資料會不見，要先存好。']),
+    h('div', {}, [h('button', { class: 'btn primary', id: 'reloadPage', text: '重新整理這一頁', onclick: () => { chrome.tabs.reload(tab.id); window.close(); } })]),
+  ]);
+}
+
 /** 主要按鈕：只有真的有危險時才出現，一般網站不放任何嚇人的按鈕 */
 function actionButtons(v, tab) {
   const box = $('actions');
@@ -20,14 +44,14 @@ function actionButtons(v, tab) {
   if (v.level === 'trusted') {
     box.append(h('button', {
       class: 'btn', text: '改回要檢查這個網站',
-      onclick: async () => { await send({ type: 'untrustDomain', host: v.host }); if (tab) chrome.tabs.reload(tab.id); window.close(); },
+      onclick: async () => { await send({ type: 'untrustDomain', host: v.host }); await tellPage(tab, 'resume'); window.close(); },
     }));
     return;
   }
   if (v.known) {
     box.append(h('button', {
       class: 'btn', text: '改回要提醒',
-      onclick: async () => { await send({ type: 'forgetShop', host: v.host }); if (tab) chrome.tabs.reload(tab.id); window.close(); },
+      onclick: async () => { await send({ type: 'forgetShop', host: v.host }); await tellPage(tab, 'resume'); window.close(); },
     }));
     return;
   }
@@ -106,11 +130,11 @@ function moreMenu(v, tab) {
     withConfirm('以後不再檢查這個網站', '你很確定它沒問題，不想再看到提醒時才用。',
       `之後在 ${domain} 上面，就算出現假的付款頁，也不會警告你。確定嗎？`, '確定，不再檢查',
       async () => {
-        const r = await send({ type: 'trustDomain', domain, url: v.url });
+        const r = await send({ type: 'trustDomain', domain, url: v.url, tabId: tab && tab.id });
         if (!r || !r.ok) { cannotSet(); return; }
-        if (tab) chrome.tabs.reload(tab.id); // 網頁上的提醒要跟著消失
+        await tellPage(tab, 'stop'); // 網頁上的提醒要跟著消失
         await refresh();
-        $('actions').querySelector('button').focus();
+        $('actions').querySelector('button')?.focus();
         say(`好，以後不檢查 ${domain}`);
       });
   }
@@ -137,14 +161,26 @@ async function refresh() {
   const tab = await currentTab();
   const url = tab && tab.url;
   let v;
+  const web = Boolean(url && /^https?:/i.test(url));
+  const alive = web ? await pageAlive(tab) : true;
   if (url && url.startsWith(chrome.runtime.getURL('src/pages/warning.html'))) {
-    v = await send({ type: 'assess', url: new URL(url).searchParams.get('url') });
-  } else if (url && /^https?:/i.test(url)) {
+    v = await send({ type: 'warnVerdict', tabId: tab.id, url: warningTarget(url) });
+  } else if (web) {
     v = await send({ type: 'getTabVerdict', tabId: tab.id, url });
   } else {
     v = { level: 'skip', reasons: [{ text: '這是瀏覽器自己的頁面。打開網站時，會自動幫你檢查。', weight: 0 }] };
   }
+  if (!alive && ['unknown', 'caution', 'platform'].includes(v.level) && !v.known) {
+    // 只看得到網址，網頁要你做什麼還沒檢查：不能顯示一個看起來像結論的答案
+    $('current').replaceChildren(reloadNotice(tab, '這一頁還沒檢查。它是裝好（或更新）官網守門員以前就開著的。'));
+    for (const id of ['actions', 'rescue', 'moreBox']) $(id).replaceChildren();
+    if (!$('manualInput').value) say('這一頁還沒檢查，請重新整理');
+    return;
+  }
   $('current').replaceChildren(renderVerdict(v));
+  let host = '';
+  try { host = new URL(url).hostname; } catch { /* 沒有網址 */ }
+  if (!alive && (globalThis.OUG_MESSAGE_SITES || []).some((s) => s.host.test(host))) $('current').append(reloadNotice(tab, '這一頁的信和訊息還沒檢查。它是裝好（或更新）官網守門員以前就開著的。'));
   actionButtons(v, tab);
   moreMenu(v, tab);
   // 簡訊、通訊軟體網頁版：告訴使用者這一頁的訊息有沒有在自動檢查
@@ -261,6 +297,7 @@ async function renderStatus() {
       h('p', {}, [h('b', { text: '新版本的檔案放好了，' }), '再按一下就完成。']),
       h('div', {}, [h('button', { class: 'btn primary', id: 'finishUpdate', text: '完成更新', onclick: () => chrome.runtime.reload() })]),
     );
+    $('moreBox').hidden = true; // 新舊檔案混在一起時，別的按鈕可能會失靈：先把這一件做完
   } else if (s.update) {
     up.replaceChildren(
       h('p', {}, [h('b', { text: `有新版本 ${s.update.version}` }), `（你用的是 ${s.version}）`]),

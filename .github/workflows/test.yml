@@ -31,6 +31,7 @@ jobs:
           wait $pid || code=1
           cat handout.log
           node test/e2e-ux.mjs test/screenshots || code=1
+          node test/e2e-tamper.mjs test/screenshots || code=1
           exit $code
       - name: 手機檢查網頁隱私測試（記錄伺服器收到的請求，確認分享的訊息沒有送出）
         run: |

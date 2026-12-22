@@ -788,6 +788,7 @@ function bodyClaims(body, alias) {
 const CART_TERMS = ['購物車', '結帳', '小計', '總計', '運費', '訂單', '收件人', '配送方式', '運送方式', '付款方式', '取貨', '商品', '貨到付款'];
 const GENERIC_TITLE = /結帳|付款|繳費|繳納|支付|訂單|購物車|首頁|線上|網路|確認|完成|資料|信用卡|刷卡|查詢|系統|平台|中心|官方|網站|服務|會員|登入|驗證|包裹|快遞|物流|郵件|郵局|配送|投遞|通知|安全|電子|台灣|臺灣|checkout|cart|order|payment|secure|[|\-–—_·:：，,。.()（）!！?？\d]/gi;
 const NOT_SHOPPING = /重新(?:投遞|配送|派送|安排)|(?:投遞|配送|派送|送達)(?:失敗|異常|未果)|地址(?:不完整|不詳|有誤|錯誤|不全)|滯留|逾期未繳|尚未繳|補繳|滯納金|欠費|罰/;
+const FAKE_SEAL = /官網守門員[^。！？\n]{0,14}(?:已(?:檢查|確認|認證|驗證)|認證|通過|安全|放心|官方網站|沒有?問題)|(?:已|經|通過)[^。！？\n]{0,6}官網守門員[^。！？\n]{0,10}(?:檢查|認證|確認|驗證)/;
 function isOwnShop(titleText, bodyNorm, allNorm) {
   return titleText.replace(GENERIC_TITLE, '').length >= 2 && CART_TERMS.filter((w) => allNorm.includes(w)).length >= 3 && !NOT_SHOPPING.test(bodyNorm);
 }
@@ -1399,12 +1400,14 @@ export function assessPage(signals, ctx, base) {
     return g ? { name: `政府網站 ${parseHost(host).registrable}`, domain: parseHost(host).registrable, url: `https://${host}/`, sensitive: true } : null;
   };
 
+  // ── 冒用這個工具的名義讓人放心 ──
+  if (sensitive && FAKE_SEAL.test(rawBody)) add(60, '這個網頁寫著「官網守門員」說它安全，這是假的。官網守門員不會在網頁裡面寫字說哪個網站安全', 'visual');
+
   // ── 過度索取 ──
   if (f.pin) add(85, '網頁要你輸入提款卡（金融卡）密碼。沒有任何銀行、政府或商店會在網頁上要提款卡密碼，這是盜領存款的手法');
-  if ((f.card || f.cvv) && f.cvv && f.expiry && (f.otp || f.idNumber || f.password)) {
-    // 訂房、旅行社會同時要身分證字號；同時要驗證碼或密碼才特別不合理
-    add(f.otp || f.password ? 20 : 10, '同一頁一次要你提供卡號、安全碼、有效期限，又要驗證碼、身分證或密碼；正規刷卡不會同時要這麼多');
-  }
+  // 訂房、旅行社、報名本來就要登記身分證字號，不能因此說它不合理
+  const needsId = /訂房|入住|住宿|旅行社|旅遊|護照|機票|船票|報名|投保|保險/.test(rawBody + titleText);
+  if (f.cvv && f.expiry && (f.otp || f.password || (f.idNumber && !needsId))) add(20, '同一頁一次要你提供卡號、安全碼、有效期限，又要驗證碼、身分證或密碼；正規刷卡不會同時要這麼多');
 
   // ── 資料流向：你輸入的資料最後被送到哪裡 ──
   const COLLECTORS = [

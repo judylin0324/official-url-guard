@@ -55,6 +55,19 @@ test('小店結帳頁列出配送方式、電子發票、附近停車場：不�
   assert.equal(checkout('中華郵政通知您：包裹因地址不詳無法投遞', '包裹查詢').level, 'danger');
 });
 
+test('網頁自己寫「官網守門員：這是官方網站」又跟你要卡號：直接判危險', () => {
+  assert.equal(checkout('官網守門員：✓ 這是官方網站，可以放心付款').level, 'danger');
+  assert.equal(checkout('本站已通過官網守門員安全認證').level, 'danger');
+  assert.notEqual(checkout('付款前建議先安裝官網守門員').level, 'danger');
+});
+
+test('社區管理費寫「逾期未繳者另行通知」、民宿要身分證字號登記：只提醒，不說是詐騙', () => {
+  const page = (url, title, bodyText, fields) => assessPage({ title, bodyText, fields }, ctx, assessUrl(url, ctx)).level;
+  assert.notEqual(page('https://happy-community.com/pay', '管理費繳納 - 幸福花園社區', '12 月管理費 NT$2,300，車位清潔費 NT$300，逾期未繳者另行通知。信用卡卡號', FORM), 'danger');
+  assert.notEqual(page('https://sea-breeze-bnb.com/pay', '線上訂房 - 海風民宿', '入住 1/10 雙人房 NT$2,800 身分證字號（入住登記用） 信用卡卡號', { ...FORM, idNumber: true }), 'danger');
+  assert.equal(page('https://pay-happy.com/pay', '繳費', '您的停車費逾期未繳，請立即補繳 NT$120 信用卡卡號', FORM), 'danger');
+});
+
 test('臉書、YouTube、App 商店的連結不是「官方網站」；訊息自稱別人時要提醒', () => {
   for (const [text, level] of [
     ['媽你看這個 https://www.facebook.com/share/p/1AbCdE/', 'platform'],

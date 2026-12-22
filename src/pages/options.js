@@ -100,6 +100,9 @@ async function renderMine() {
         else {
           const cur = (await chrome.storage.local.get(key))[key] || [];
           await chrome.storage.local.set({ [key]: cur.filter((x) => x !== d) });
+          // 下面那一格如果正在編輯（還沒存），也要拿掉這一行，不然按「儲存」又會加回來
+          const box = $(key === 'userTrusted' ? 'trusted' : 'blocked');
+          box.value = box.value.split('\n').filter((x) => x.trim().toLowerCase() !== d).join('\n');
           await send({ type: 'syncRules' });
         }
         await renderMine();

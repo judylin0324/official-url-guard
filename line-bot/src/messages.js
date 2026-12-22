@@ -2,6 +2,7 @@
 // 格式限制（LINE 規定）：一次回覆最多 5 則、Flex 單張卡片 30 KB、輪播最多 12 張、altText 1500 字、
 // Flex 按鈕文字 40 字、快速回覆按鈕 20 字且最多 13 個、postback data 300 字、複製文字 1000 字。
 import { PROJECT, publicUrl } from '../../src/data/project.js';
+import { messageVerdict } from '../../src/lib/verdict.js';
 
 export const REPORT_URL = 'https://fraudbuster.digiat.org.tw/accessibility/index';
 export const PRIVACY_URL = PROJECT.pages + 'privacy.html#line';
@@ -97,7 +98,8 @@ export function verdictBubble(v, { botUrl = '' } = {}) {
         : t(`→ ${it.name}`, { size: 'sm', color: '#374151' }));
     }
   }
-  body.push(t(ADVICE[level], { size: 'xs', color: '#6B7280' }));
+  body.push(t(v.openPlace && level === 'platform' ? `${v.openPlace} 是真的，但上面的內容誰都能放。不要照裡面說的去付錢、填資料、裝 App 或加 LINE。`
+    : v.ownShort ? `看起來是「${v.ownShort}」的短網址，但不能確定。要繳費、查帳單或包裹，自己打開它的 App 或官網就看得到。` : ADVICE[level], { size: 'xs', color: '#6B7280' }));
 
   const footer = [];
   if (WARN.has(level)) {
@@ -147,7 +149,9 @@ export function resultMessages(r, { botUrl = '' } = {}) {
     const head = r.items.length ? '這則訊息還有這些警訊：' : r.severe ? '⚠ 這則訊息很可能是詐騙：' : '訊息裡沒有網址，但有詐騙常見的說法：';
     out.push({ type: 'text', text: clip(`${head}\n${r.notes.slice(0, 5).map((n) => `・${n}`).join('\n')}\n\n不確定的話，請先撥 165 反詐騙專線確認。`, 2000) });
   } else if (r.noUrl && !r.qr) {
-    out.push({ type: 'text', text: '這則訊息裡沒有網址，我沒辦法判斷真假。\n\n只要對方要你轉帳、提供驗證碼、打電話或加 LINE，都請先撥 165 確認。\n\n想檢查網址，可以把整則訊息（含連結）轉傳或貼給我。' });
+    // 和手機網頁、擴充功能說一樣的話
+    const m = messageVerdict(r);
+    out.push({ type: 'text', text: `${m.title}。\n\n${m.todo}\n\n如果原本的訊息裡有連結，請把整則訊息轉傳給我，我再看一次。` });
   }
   // 提到政府發錢，但連結沒有問題或沒有連結：附上正確管道
   if (r.handout && !r.items.some((v) => WARN.has(v.level))) out.push({ type: 'text', text: clip(`${r.handout.topic}的正確管道：\n${r.handout.items.map((it) => `・${it.name}${it.url ? ` ${it.url}` : ''}`).join('\n')}`, 2000) });

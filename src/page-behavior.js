@@ -22,7 +22,7 @@
   }
   const changed = () => { if (!timer) timer = setTimeout(send, 300); };
   // content.js 準備好時會打招呼：網頁一載入就發生的行為（那時 content.js 還沒在聽）在這裡補送
-  window.addEventListener('message', (e) => { if (e.source === window && e.data && e.data.__oug === 'behavior-hello') send(); });
+  const onHello = (e) => { if (e.source === window && e.data && e.data.__oug === 'behavior-hello') send(); };
 
   // ── 1. 資料流向 ──
   function flow(url, via) {
@@ -71,7 +71,7 @@
   }
   // 表單送出（按鈕送出與程式呼叫 form.submit() 都算）
   const formTarget = (f) => { try { return f.getAttribute('action') ? f.action : location.href; } catch { return location.href; } };
-  window.addEventListener('submit', (e) => { if (e.target && e.target.tagName === 'FORM') flow(formTarget(e.target), 'form'); }, true);
+  const onSubmit = (e) => { if (e.target && e.target.tagName === 'FORM') flow(formTarget(e.target), 'form'); };
   const origSubmit = window.HTMLFormElement && HTMLFormElement.prototype.submit;
   if (origSubmit) {
     HTMLFormElement.prototype.submit = function submit() { try { flow(formTarget(this), 'form'); } catch { /* 忽略 */ } return origSubmit.apply(this, arguments); };
@@ -105,7 +105,7 @@
   };
 
   // ── 3. 困住使用者 ──
-  ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, () => { interacted = true; }, { capture: true, passive: true }));
+  const onTouch = () => { interacted = true; };
   let pushes = 0, lastPop = 0;
   const push = history.pushState;
   history.pushState = function pushState() {
@@ -117,7 +117,19 @@
     } catch { /* 忽略 */ }
     return push.apply(this, arguments);
   };
-  window.addEventListener('popstate', () => { lastPop = Date.now(); }, true);
+  const onPop = () => { lastPop = Date.now(); };
+  function attach() {
+    window.addEventListener('message', onHello);
+    window.addEventListener('submit', onSubmit, true);
+    window.addEventListener('popstate', onPop, true);
+    for (const t of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(t, onTouch, { capture: true, passive: true });
+  }
+  attach();
+  // 網頁用 document.write() 重寫整頁時，監聽會被清掉：發現 <html> 換了就重掛
+  let page = document.documentElement;
+  new MutationObserver(() => {
+    if (document.documentElement && document.documentElement !== page) { page = document.documentElement; attach(); }
+  }).observe(document, { childList: true });
 
   // ── 4. 不讓人檢查、不讓人離開 ──
   const addEL = EventTarget.prototype.addEventListener;
@@ -125,7 +137,7 @@
   const blocks = (fn) => {
     try {
       const f = typeof fn === 'function' ? fn : fn && fn.handleEvent;
-      return typeof f === 'function' && /preventDefault|returnValue|return\s*(?:false\b|!1|["'`])/.test(Function.prototype.toString.call(f).slice(0, 20000));
+      return typeof f === 'function' && /preventDefault|returnValue|return\s*(?:false\b|!1|["'`](?!undefined\b))/.test(Function.prototype.toString.call(f).slice(0, 20000));
     } catch { return false; }
   };
   EventTarget.prototype.addEventListener = function addEventListener(type, fn) {

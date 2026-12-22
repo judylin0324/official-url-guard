@@ -100,6 +100,8 @@ export function buildResult(clean, expanded = new Map(), extraLinks = []) {
     items: ranked,
     notes: r.messageNotes,
     noUrl: r.noUrl && !extraLinks.length,
+    ownUrl: r.ownUrl,
+    topic: r.topic, // 沒有網址時，訊息在講什麼（驗證碼、自稱機構、一般聊天）
     claim: r.claim,
     sender: r.sender,
     handout: r.handout,

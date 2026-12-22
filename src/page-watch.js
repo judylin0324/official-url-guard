@@ -42,7 +42,16 @@
     return [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), el.getAttribute('autocomplete'), el.className].filter(Boolean).join(' ');
   }
 
-  document.addEventListener('input', (e) => {
+  /** 網頁用 document.write() 重寫整頁時，監聽會被清掉：發現 <html> 換了就重掛（同一個函式重複掛只算一次） */
+  function keepListening(attach) {
+    attach();
+    let page = document.documentElement;
+    new MutationObserver(() => {
+      if (document.documentElement && document.documentElement !== page) { page = document.documentElement; attach(); }
+    }).observe(document, { childList: true });
+  }
+
+  const onInput = (e) => {
     try {
       const t = e.composedPath ? e.composedPath()[0] : e.target;
       if (!t || t.tagName !== 'INPUT' || t.type === 'password') return;
@@ -58,16 +67,22 @@
       }
       if (/^\d{6,8}$/.test(v) && ((t.autocomplete || '') === 'one-time-code' || OTP_HINT.test(hintOf(t)))) remember(v, 'otp');
     } catch { /* 忽略 */ }
-  }, true);
+  };
 
   // 使用者「有動作」：按按鈕、點連結、送出表單、在輸入框按 Enter（點輸入框本身不算）
-  window.addEventListener('click', (e) => {
+  const onClick = (e) => {
     const t = e.composedPath ? e.composedPath()[0] : e.target;
     if (t && t.tagName && /^(INPUT|SELECT|TEXTAREA|LABEL|OPTION)$/.test(t.tagName) && !/^(submit|button|image|checkbox|radio)$/i.test(t.type || '')) return;
     lastAct = Date.now();
-  }, true);
-  window.addEventListener('submit', () => { lastAct = Date.now(); }, true);
-  window.addEventListener('keydown', (e) => { if (e.key === 'Enter') lastAct = Date.now(); }, true);
+  };
+  const onSubmit = () => { lastAct = Date.now(); };
+  const onKey = (e) => { if (e.key === 'Enter') lastAct = Date.now(); };
+  keepListening(() => {
+    window.addEventListener('input', onInput, true);
+    window.addEventListener('click', onClick, true);
+    window.addEventListener('submit', onSubmit, true);
+    window.addEventListener('keydown', onKey, true);
+  });
 
   // 外傳內容的格式：數字之間可能夾空白、連字號、%20、+
   const squash = (s) => s.replace(/(?<=\d)(?:\s|-|%20|\+)+(?=\d)/g, '');

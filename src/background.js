@@ -10,6 +10,7 @@ import { parseDomainList, sanitizeDomains } from './lib/blocklist.js';
 import { OFFICIAL_SITES, OFFICIAL_ASOF } from './data/official-sites.js';
 import { LIST_SOURCES, FEED } from './data/list-sources.js';
 import { issueUrl, PROJECT } from './data/project.js';
+import { warningTarget } from './lib/warning-target.js';
 import { validateRemoteOfficial } from './lib/remote-official.js';
 import { decodeQr } from './lib/qr.js';
 import { dhash, matchLogo, validateLogoDb } from './lib/image-hash.js';
@@ -72,7 +73,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   for (const k of ['userTrusted', 'userBlocked']) {
     if (!changes[k]) continue;
     const a = changes[k].oldValue || [], b = changes[k].newValue || [];
-    for (const d of [...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))].slice(0, 50)) forgetVerdicts(d).catch(() => {});
+    forgetVerdicts([...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))]).catch(() => {});
   }
 });
 
@@ -199,7 +200,10 @@ async function assess(url) {
 // ───────── 詐騙信裡的連結：記住 2 小時，點了一樣攔截 ─────────
 const MAIL_CONTEXT_MS = 2 * 60 * 60 * 1000;
 async function mailContextHit(host, url) {
-  if (!host) return null;
+  const hit = host ? await findMailContext(host, url) : null;
+  return hit && !(await isKnownShop(host)) ? hit : null; // 認得的店寄來的訂單信，不能因為提到銀行就把店擋住
+}
+async function findMailContext(host, url) {
   const { mailContext = {} } = await chrome.storage.session.get('mailContext');
   // Google 表單、短網址這類共用網站只比對「那一份」，不能連使用者自己的文件一起擋
   const shared = url && sharedKey(url);
@@ -217,12 +221,21 @@ async function rememberMailContext(items) {
   const now = Date.now();
   for (const [h, e] of Object.entries(mailContext)) if (e.until < now) delete mailContext[h];
   for (const v of items) {
-    if (v.level !== 'danger' || !v.host) continue;
+    if (v.level !== 'danger' || !v.host || (await isKnownShop(v.host))) continue;
     const top = v.reasons.find((r) => r.weight > 0);
     mailContext[sharedKey(v.url) || v.host] = { reason: top ? top.text : '信件內容可疑', impersonating: v.impersonating || null, until: now + MAIL_CONTEXT_MS };
   }
   await chrome.storage.session.set({ mailContext });
 }
+
+// ───────── 使用者說「我認得這家店」的網站 ─────────
+/** www.shop.tw 和 shop.tw 是同一家店 */
+const shopKey = (host) => String(host || '').toLowerCase().replace(/^www\./, '');
+async function isKnownShop(host) {
+  const { knownShops = [] } = await chrome.storage.local.get('knownShops');
+  return knownShops.some((x) => shopKey(x) === shopKey(host));
+}
+const isMild = (v) => Boolean(v && (v.plainShop || v.level === 'unknown'));
 
 const RDAP_URL = 'https://rdap.org/domain/';
 const ageDays = (created) => Math.max(0, Math.floor((Date.now() - Date.parse(created)) / 86400000));
@@ -299,13 +312,23 @@ async function saveVerdict(tabId, verdict) {
 }
 
 /** 改了「不要檢查／擋住／認得」之後，把各分頁記著的舊結果丟掉，不然工具列視窗會一直顯示改之前的說法 */
-async function forgetVerdicts(domain) {
+// 「已關閉」「已確認」都是先讀再寫：兩件事同時發生時要排隊，不然後寫的會蓋掉先寫的
+let sessionChain = Promise.resolve();
+function inTurn(fn) {
+  const run = sessionChain.then(fn, fn);
+  sessionChain = run.catch(() => {});
+  return run;
+}
+const forgetVerdicts = (domains) => inTurn(() => doForgetVerdicts([].concat(domains)));
+async function doForgetVerdicts(domains) {
+  if (!domains.length) return;
   const all = await chrome.storage.session.get(null);
-  const under = (url) => { try { const h = new URL(url).hostname.toLowerCase(); return h === domain || h.endsWith('.' + domain); } catch { return false; } };
+  const covered = (h) => domains.some((d) => h === d || h.endsWith('.' + d));
+  const under = (url) => { try { return covered(new URL(url).hostname.toLowerCase()); } catch { return false; } };
   const keys = Object.keys(all).filter((k) => /^(verdict|hidden):/.test(k) && all[k] && under(all[k].url));
   if (keys.length) await chrome.storage.session.remove(keys);
   const { dismissed = {}, submitOk = {} } = all;
-  for (const map of [dismissed, submitOk]) for (const h of Object.keys(map)) if (h === domain || h.endsWith('.' + domain)) delete map[h];
+  for (const map of [dismissed, submitOk]) for (const h of Object.keys(map)) if (covered(h)) delete map[h];
   await chrome.storage.session.set({ dismissed, submitOk });
 }
 
@@ -335,6 +358,13 @@ async function withHidden(tabId, v) {
 }
 
 const RANK = { skip: 0, invalid: 0, official: 1, gov: 1, trusted: 1, unknown: 2, platform: 3, caution: 4, danger: 5 };
+
+/** 警告頁上的判斷：網頁內容看出來的比單看網址完整，有的話就用它說明原因 */
+async function warnVerdict(tabId, url) {
+  const v = await assess(url);
+  const saved = tabId != null ? await getVerdict(tabId) : null;
+  return saved && saved.url === v.url && RANK[saved.level] > RANK[v.level] ? { ...saved, shared: v.shared, noTrust: v.noTrust } : v;
+}
 
 // ───────── 導航攔截 ─────────
 const recentRedirect = new Map();
@@ -368,7 +398,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const url = info.url || (info.status === 'loading' ? tab.url : null);
   if (!url) return;
   if (!/^https?:/i.test(url)) {
-    await setBadge(tabId, null);
+    const target = url.startsWith(chrome.runtime.getURL('src/pages/warning.html')) ? warningTarget(url) : '';
+    const v = target ? await warnVerdict(tabId, target) : null;
+    await setBadge(tabId, v && v.level === 'danger' ? v : null);
     return;
   }
   const verdict = await guard(tabId, url);
@@ -934,8 +966,8 @@ async function leaveSite(tabId) {
   const blank = () => chrome.tabs.update(tabId, { url: 'chrome://newtab/' });
   const siteOf = (t) => {
     let u = t.url || '';
-    if (u.startsWith(chrome.runtime.getURL(''))) u = (u.match(/[?&]url=(.*)$/) || [])[1] || '';
-    try { return new URL(/^https?%3A/i.test(u) ? decodeURIComponent(u) : u).hostname; } catch { return ''; }
+    if (u.startsWith(chrome.runtime.getURL(''))) u = warningTarget(u);
+    try { return new URL(u).hostname; } catch { return ''; }
   };
   const before = siteOf(await chrome.tabs.get(tabId));
   try {
@@ -1020,16 +1052,18 @@ async function handle(msg, sender) {
     case 'overlayTampered': {
       // 網頁把全頁警告藏起來了：整個分頁換成擴充功能自己的警告頁
       if (tabId == null || !sender.tab || !/^https?:/i.test(sender.tab.url || '')) return { ok: false };
+      const v = (await getVerdict(tabId)) || (await assess(sender.tab.url));
+      if (v.level !== 'danger') {
+        // 原本只是「不認識」或「可疑」，但它一直把提醒蓋住或拿掉：正常的網站不會這樣
+        const reason = { text: '這個網頁一直把官網守門員的提醒蓋住或拿掉。正常的網站不會這樣做', weight: 60, layer: 'behavior' };
+        await saveVerdict(tabId, { ...v, level: 'danger', score: Math.max(60, v.score || 0), plainShop: false, known: false, reasons: [reason, ...(v.reasons || []).filter((r) => r.weight > 0)] });
+      }
       await chrome.tabs.update(tabId, { url: warningUrl(sender.tab.url) });
       return { ok: true };
     }
 
-    case 'warnVerdict': {
-      // 警告頁：網頁內容的判斷比單看網址更完整，有的話就用它說明原因
-      const v = await assess(msg.url);
-      const saved = tabId != null ? await getVerdict(tabId) : null;
-      return saved && saved.url === v.url && RANK[saved.level] > RANK[v.level] ? { ...saved, shared: v.shared, noTrust: v.noTrust } : v;
-    }
+    case 'warnVerdict': // 警告頁自己，或在警告頁上打開的工具列視窗（會帶 tabId）
+      return warnVerdict(msg.tabId != null ? msg.tabId : tabId, msg.url);
 
     case 'handouts':
       await getState(); // 先套用線上更新的發放資料
@@ -1053,9 +1087,8 @@ async function handle(msg, sender) {
       verdict.noTrust = base.noTrust;
       const { dismissed = {}, submitOk = {} } = await chrome.storage.session.get(['dismissed', 'submitOk']);
       // 使用者說過「我認得這家店」：不再提醒；一旦出現別的可疑線索，照樣警告
-      const { knownShops = [] } = await chrome.storage.local.get('knownShops');
-      const mild = verdict.plainShop || verdict.level === 'unknown';
-      verdict.known = mild && knownShops.includes(verdict.host);
+      const mild = isMild(verdict);
+      verdict.known = mild && (await isKnownShop(verdict.host));
       if (tabId != null) {
         const prev = await getVerdict(tabId);
         if (!prev || prev.url !== verdict.url || RANK[verdict.level] >= RANK[prev.level]) {
@@ -1125,9 +1158,12 @@ async function handle(msg, sender) {
     }
 
     case 'getTabVerdict': {
-      const v = await getVerdict(msg.tabId);
-      if (v && msg.url && v.url !== msg.url) return assess(msg.url);
-      return withHidden(msg.tabId, v || (msg.url ? await assess(msg.url) : null));
+      let v = await getVerdict(msg.tabId);
+      if (msg.url && (!v || v.url !== msg.url)) {
+        v = await assess(msg.url);
+        v.known = isMild(v) && (await isKnownShop(v.host));
+      }
+      return withHidden(msg.tabId, v);
     }
 
     case 'allowHost':
@@ -1135,31 +1171,36 @@ async function handle(msg, sender) {
       return { ok: true };
 
     case 'dismissBanner': {
-      const { dismissed = {} } = await chrome.storage.session.get('dismissed');
-      dismissed[msg.host] = msg.plain ? 'plain' : 'all';
-      await chrome.storage.session.set({ dismissed });
-      return { ok: true };
+      return inTurn(async () => {
+        const { dismissed = {} } = await chrome.storage.session.get('dismissed');
+        dismissed[msg.host] = msg.plain ? 'plain' : 'all';
+        await chrome.storage.session.set({ dismissed });
+        return { ok: true };
+      });
     }
 
     case 'knownShop': {
       const { knownShops = [] } = await chrome.storage.local.get('knownShops');
       const host = String(msg.host || '').toLowerCase();
       if (!host || (sender.tab && new URL(sender.tab.url).hostname !== host)) return { ok: false };
-      await forgetVerdicts(host);
-      await chrome.storage.local.set({ knownShops: [...new Set([...knownShops, host])].slice(-500) });
+      const shop = shopKey(host);
+      const before = tabId != null ? await getVerdict(tabId) : null;
+      await forgetVerdicts(shop);
+      await chrome.storage.local.set({ knownShops: [...new Set([...knownShops, shop])].slice(-500) });
       if (tabId != null) {
-        const v = await assess(sender.tab.url);
-        if (['unknown', 'caution'].includes(v.level)) await setBadge(tabId, { ...v, known: true });
+        // 馬上記下來：按了之後打開工具列視窗，就看得到「改回要提醒」
+        const v = before && before.url === sender.tab.url ? before : await assess(sender.tab.url);
+        if (isMild(v) || v.level === 'caution') { await saveVerdict(tabId, { ...v, known: true }); await setBadge(tabId, { ...v, known: true }); }
       }
-      return { ok: true };
+      return { ok: true, host: shop };
     }
 
     case 'forgetShop': {
       // 改回要提醒：連這次瀏覽記得的「已關閉」「已確認」一起清掉，下次付款才真的會再提醒
       const { knownShops = [] } = await chrome.storage.local.get('knownShops');
       const host = String(msg.host || '').toLowerCase();
-      await chrome.storage.local.set({ knownShops: knownShops.filter((x) => x !== host) });
-      await forgetVerdicts(host);
+      await chrome.storage.local.set({ knownShops: knownShops.filter((x) => shopKey(x) !== shopKey(host)) });
+      await forgetVerdicts(shopKey(host));
       return { ok: true };
     }
 
@@ -1187,6 +1228,13 @@ async function handle(msg, sender) {
       await chrome.storage.local.set({ [key]: [...list].sort(), [other]: otherList });
       await syncBlockRules(); // 先更新攔截規則，呼叫端接著跳轉才不會又被擋
       await forgetVerdicts(d);
+      // 這個分頁不重新整理，燈號和工具列視窗也要跟著改
+      const at = msg.tabId != null ? msg.tabId : tabId;
+      const tab = at != null ? await chrome.tabs.get(at).catch(() => null) : null;
+      if (tab && isWebUrl(tab.url)) {
+        const v = await assess(tab.url);
+        if (v.level === 'trusted') { await saveVerdict(at, v); await setBadge(at, v); }
+      }
       return { ok: true, domain: d };
     }
 
@@ -1236,10 +1284,12 @@ async function handle(msg, sender) {
 
     case 'submitConfirmed': {
       // 使用者在「送出前確認」選了送出：這次瀏覽（瀏覽器關閉前）同一網站不再詢問
-      const { submitOk = {} } = await chrome.storage.session.get('submitOk');
-      if (msg.host) submitOk[String(msg.host).toLowerCase()] = msg.plain ? 'plain' : 'all';
-      await chrome.storage.session.set({ submitOk });
-      return { ok: true };
+      return inTurn(async () => {
+        const { submitOk = {} } = await chrome.storage.session.get('submitOk');
+        if (msg.host) submitOk[String(msg.host).toLowerCase()] = msg.plain ? 'plain' : 'all';
+        await chrome.storage.session.set({ submitOk });
+        return { ok: true };
+      });
     }
 
     case 'getPendingReport': {

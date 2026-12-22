@@ -6,7 +6,7 @@
   globalThis.OUG_frame = true;
   const { detectFields, newTyped, noteTyped, claimAction } = globalThis.OUG_fields;
   const typed = newTyped();
-  const started = Date.now();
+  let started = Date.now();
   let last = '', sent = 0;
 
   function report() {
@@ -34,13 +34,21 @@
     clearTimeout(timer);
     timer = setTimeout(() => { first = 0; report(); }, Math.max(0, Math.min(800, 2500 - (Date.now() - first))));
   };
-  const mo = new MutationObserver(() => { if (Date.now() - started > 120000) mo.disconnect(); else later(); });
-  if (document.documentElement) mo.observe(document.documentElement, { childList: true, subtree: true });
-  window.addEventListener('focusin', later, true);
-  window.addEventListener('resize', later);
-  window.addEventListener('input', (e) => {
+  const onInput = (e) => {
     const t = e.composedPath()[0];
     if (t instanceof HTMLInputElement && t.type !== 'password' && noteTyped(t, typed, null)) later();
-  }, true);
+  };
+  function attach() {
+    window.addEventListener('focusin', later, true);
+    window.addEventListener('resize', later);
+    window.addEventListener('input', onInput, true);
+  }
+  // 觀察 document 而不是 <html>：外層網頁常用 document.write() 把整個框架換掉，監聽也會一起被清掉，要重掛
+  let page = document.documentElement;
+  new MutationObserver(() => {
+    if (document.documentElement && document.documentElement !== page) { page = document.documentElement; started = Date.now(); attach(); }
+    if (Date.now() - started <= 120000) later();
+  }).observe(document, { childList: true, subtree: true });
+  attach();
   later();
 })();

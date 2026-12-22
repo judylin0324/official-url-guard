@@ -105,7 +105,11 @@
     };
   }
 
-  window.addEventListener('message', (e) => {
-    if (e.source === window && e.data && e.data.__oug === 'deep-off') deep = false;
-  });
+  const onMessage = (e) => { if (e.source === window && e.data && e.data.__oug === 'deep-off') deep = false; };
+  window.addEventListener('message', onMessage);
+  // 網頁用 document.write() 重寫整頁時，監聽會被清掉：發現 <html> 換了就重掛
+  let page = document.documentElement;
+  new MutationObserver(() => {
+    if (document.documentElement && document.documentElement !== page) { page = document.documentElement; window.addEventListener('message', onMessage); }
+  }).observe(document, { childList: true });
 })();

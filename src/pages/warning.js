@@ -1,15 +1,9 @@
 import { h, send, hostWithRegistrable, realSite, splitReasons, rescueNode, reportSite, REPORT_NOTE, FEEDBACK_NOTE } from './ui.js';
 
+import { warningTarget } from '../lib/warning-target.js';
+
 const $ = (id) => document.getElementById(id);
-// 兩種來源：導航攔截（網址有編碼）與 165／封鎖清單硬擋（網址原樣接在 url= 後面）
-function readTarget() {
-  const m = location.search.match(/[?&]url=(.*)$/);
-  if (!m) return '';
-  const src = new URLSearchParams(location.search.split('&url=')[0]).get('src');
-  if (src === 'list') return m[1];
-  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
-}
-const target = readTarget();
+const target = warningTarget(location.href);
 send({ type: 'countBlocked', kind: 'url' });
 
 function toast(msg) {
