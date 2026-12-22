@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "官網守門員 - 假冒網站攔截",
   "short_name": "官網守門員",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "確認網址是不是官方網站。攔截假冒停車費、罰單、ETC、包裹、運動幣、抽獎等要你付款或轉帳的詐騙網頁，並可一鍵通報。",
   "icons": {
     "16": "icons/icon-16.png",
@@ -56,14 +56,39 @@
         "https://*/*"
       ],
       "js": [
+        "src/content/early.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
         "src/adapters/message-sites.js",
         "src/content/hidden-links.js",
+        "src/content/page-fields.js",
         "src/content.js"
       ],
       "css": [
         "src/content.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "src/content/page-fields.js",
+        "src/content/frame.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
     }
   ],
   "minimum_chrome_version": "116",

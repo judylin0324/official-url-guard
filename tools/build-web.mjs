@@ -6,12 +6,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bundleEngine } from './build-engine.mjs';
+import { ENGINE_FILES, bundleEngine } from './build-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 
-const engine = `window.OUG = (() => {\n${bundleEngine()}\nreturn { buildContext, assessUrl, assessMessage, OFFICIAL_SITES, issueUrl, PROJECT };\n})();`;
+const engine = `window.OUG = (() => {\n${bundleEngine([...ENGINE_FILES, 'src/lib/blocklist.js', 'src/lib/remote-handouts.js'])}\nreturn { buildContext, assessUrl, assessMessage, OFFICIAL_SITES, issueUrl, PROJECT, handoutRows, lookupHandouts, setHandouts, validateHandouts, HANDOUTS, parseDomainList, sanitizeDomains, LEVEL_RANK, WEB_VERSION: ${JSON.stringify(JSON.parse(read('manifest.json')).version)} };\n})();`;
 // 「看不到的連結」工具（一般指令碼，會設定 globalThis.OUG_hiddenLinks）
 const hidden = read('src/content/hidden-links.js');
 

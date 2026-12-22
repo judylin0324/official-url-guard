@@ -10,7 +10,7 @@
 //   BOT_ADD_URL                                     選填，官方帳號的加好友連結（https://lin.ee/… 或 https://line.me/R/ti/p/@…）
 //   IMAGE_QR                                        選填，on＝解讀圖片裡的 QR Code（需要 Workers 付費方案）
 // KV 綁定 OUG_KV：選填，記錄通報與群組設定。
-import { checkText, checkQr, checkUrl, buildResult } from './analyze.js';
+import { checkText, checkQr, checkUrl, buildResult, lookupHandouts } from './analyze.js';
 import { verifySignature, hashId, reply, startLoading, getContent } from './line-api.js';
 import { qrFromImage } from './image.js';
 import * as M from './messages.js';
@@ -34,6 +34,8 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj, null, 2), {
 const URLISH = /(https?:\/\/|www\.|\b[a-z0-9][a-z0-9-]*\.[a-z]{2,}\b)/i;
 const BOT_CALL = /^\s*(?:@?官網守門員|守門員)\s*[:：,，]?\s*/;
 
+// 「普發」「普發 花蓮」「查普發 海端鄉」：查發放現況。訊息本身（有網址、有句子）不算
+const PAYOUT_CMD = /^(?:查)?(?:普發|發錢|發放現況|普發現金)(?:[\s:：]+([\u4e00-\u9fff]{2,10}))?$/;
 const isCmd = (text, re) => re.test(text.trim().replace(/[!！?？。.~～\s]+$/, ''));
 const CMD = {
   help: /^(說明|使用說明|怎麼用|教學|help|選單|menu|\?|？)$/i,
@@ -58,6 +60,8 @@ async function handleText(event, env) {
     if (isCmd(text, CMD.privacy)) return M.privacyMessages();
     if (isCmd(text, CMD.report)) return M.howToReportMessages();
     if (isCmd(text, CMD.group)) return M.groupHowToMessages(opts(env));
+    const pay = text.trim().replace(/[?？!！。\s]+$/, '').match(PAYOUT_CMD);
+    if (pay) return M.handoutMessages(lookupHandouts(pay[1] || ''));
     if (isCmd(text, CMD.thanks)) return M.withQuickReply([{ type: 'text', text: '不客氣！收到可疑的簡訊或訊息，隨時轉傳給我檢查。' }]);
     const r = await checkText(text);
     return M.resultMessages(r, opts(env));
@@ -79,6 +83,8 @@ async function handleText(event, env) {
     if (/^(全部|全部提醒|可疑也提醒)$/.test(rest)) return M.groupSettingChanged(await setGroupSettings(env, groupKey, { mode: 'on', level: 'all' }));
     if (/^(只提醒危險|只有危險|預設)$/.test(rest)) return M.groupSettingChanged(await setGroupSettings(env, groupKey, { mode: 'on', level: 'danger' }));
     if (isCmd(rest, CMD.privacy)) return noQuick(M.privacyMessages());
+    const pay = rest.replace(/[?？!！。\s]+$/, '').match(PAYOUT_CMD);
+    if (pay) return noQuick(M.handoutMessages(lookupHandouts(pay[1] || '')));
     const target = rest.replace(/^(檢查|查|幫我看|看看)\s*/, '');
     if (!target) return [{ type: 'text', text: '請在「守門員 檢查」後面貼上訊息或網址。' }];
     return noQuick(M.resultMessages(await checkText(target), opts(env)));
@@ -86,8 +92,9 @@ async function handleText(event, env) {
 
   const settings = await getGroupSettings(env, groupKey);
   if (settings.mode === 'off') return null;
-  // 只提醒危險時，沒有網址的訊息不用檢查（話術類的警訊最多是「可疑」）
-  if (settings.level !== 'all' && !URLISH.test(text)) return null;
+  // 只提醒危險時，沒有網址的訊息不用檢查（話術類的警訊最多是「可疑」）；
+  // 例外：以政府發錢為名、叫人操作 ATM 或付手續費的，沒有網址也確定是詐騙
+  if (settings.level !== 'all' && !URLISH.test(text) && !/普發|補助|現金|紅包|振興|津貼|慰問金|慰助金/.test(text)) return null;
   if (!URLISH.test(text) && text.length < 15) return null;
   const r = await checkText(text);
   const hit = r.overall === 'danger' || (settings.level === 'all' && (r.overall === 'caution' || r.overall === 'platform'));

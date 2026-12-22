@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OFFICIAL_SITES } from '../src/data/official-sites.js';
 import { exportOfficial } from '../src/lib/remote-official.js';
+import { exportHandouts, validateHandouts } from '../src/lib/remote-handouts.js';
+import { HANDOUTS } from '../src/data/handouts.js';
 import { LOGO_HASHES } from '../src/data/logo-hashes.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +24,11 @@ mkdirSync(path.join(out, 'gmail'), { recursive: true });
 for (const f of ['Code.gs', 'Engine.gs']) copyFileSync(path.join(root, 'gmail/dist', f), path.join(out, 'gmail', f));
 const json = exportOfficial(OFFICIAL_SITES);
 writeFileSync(path.join(out, 'official-sites.json'), JSON.stringify(json));
+// 政府發錢的發放現況：擴充功能每天下載，官網公布時不用等改版
+const handouts = exportHandouts(HANDOUTS);
+const checked = validateHandouts(handouts, HANDOUTS);
+if (!checked.ok) throw new Error(`發放資料不合格：${checked.error}`);
+writeFileSync(path.join(out, 'handouts.json'), JSON.stringify(handouts));
 writeFileSync(path.join(out, 'logo-hashes.json'), JSON.stringify(LOGO_HASHES));
 // 每日彙整的涉詐網域清單（tools/build-feed.mjs 產生，由「每日涉詐清單彙整」工作流程提交到 feed/）
 copyFileSync(path.join(root, 'feed/blocklist.txt'), path.join(out, 'blocklist.txt'));

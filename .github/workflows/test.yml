@@ -25,7 +25,12 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
       - name: 實機端對端測試（載入擴充功能，用模擬詐騙網頁）
-        run: node test/e2e.mjs test/screenshots
+        run: |
+          node test/e2e-handout.mjs test/screenshots > handout.log 2>&1 & pid=$!
+          code=0; node test/e2e.mjs test/screenshots || code=1
+          wait $pid || code=1
+          cat handout.log
+          exit $code
       - name: 手機檢查網頁隱私測試（記錄伺服器收到的請求，確認分享的訊息沒有送出）
         run: node test/web-share.mjs
       - name: 上傳截圖

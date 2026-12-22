@@ -21,6 +21,7 @@
         │
 資料（拿什麼比對；與程式分開，每天線上更新）
   src/data/official-sites.js   官方網站清單（人工維護，唯一一定要人確認的資料）
+  src/data/handouts.js         政府發錢的現況（人工查證；發布成 handouts.json 每天線上更新）
   feed/blocklist.txt           每日彙整的涉詐網域清單（自動）
   src/data/logo-hashes.js      官網 Logo 指紋（自動，每週）
   src/data/risk-data.js、payment-data.js、label-model.js   風險參數、金流、小模型
@@ -42,7 +43,7 @@
 1. **判斷只寫一次。** 新增入口不重寫判斷邏輯，只負責把網址或訊息文字送進引擎。`tools/build-web.mjs`、`tools/build-gmail.mjs` 把同一份引擎打包給手機網頁與 Gmail，檔案清單在 `tools/build-engine.mjs`。整則訊息的燈號也只算一次（`src/lib/verdict.js`）。
 2. **判斷在使用者的裝置上完成。** 不上傳瀏覽紀錄與輸入內容；連網只為了下載清單。例外是 LINE 機器人（LINE 的訊息只能送到伺服器處理）：訊息判斷完就丟掉，只保存使用者主動按下的通報（網域、路徑、次數）。
 3. **資料與程式分開。** 清單類資料放在專案網站（GitHub Pages），擴充功能每天下載，不用等改版。
-4. **下載的資料一律先檢查。** 涉詐清單先剔除官方與政府網域（`sanitizeDomains`）；官方清單通過 `validateRemoteOfficial` 才採用。任何一份線上資料被竄改，都不能把官方網站擋掉，也不能把詐騙網域變成官方。
+4. **下載的資料一律先檢查。** 涉詐清單先剔除官方與政府網域（`sanitizeDomains`）；官方清單通過 `validateRemoteOfficial` 才採用，內建清單沒有的新網域只標「待確認」；發放現況通過 `validateHandouts`（官網只能是政府網域）才採用。任何一份線上資料被竄改，都不能把官方網站擋掉，也不能把詐騙網域變成官方。
 5. **看實際目的地，不看畫面上的字。** 連結文字、按鈕、程式碼都可以造假或隱藏；判斷用的是真正的 `href`、程式裡的跳轉網址，以及瀏覽器實際要連線的網址（最後一道防線，藏多深都攔得到）。
 6. **訊息不能放在網址裡。** 網址（`?` 後面）會送到伺服器，也會出現在 Referer。手機網頁的分享由 `web/sw.js` 在手機上收下；其他程式帶入訊息用 `#text=`。改這裡要跑 `node test/web-share.mjs`。
 7. **故意寫壞的內容不能讓檢查停掉。** 解不開的編碼只略過那一個；Gmail 遇到判斷不了的信標成「請小心」，不當成沒問題。
@@ -58,7 +59,8 @@
 | 網頁載入後 | `content.js` 用 `src/content/hidden-links.js` 掃描按鈕、內嵌程式；外部 .js 檔交給 `background.js` 下載掃描 | 找出藏在按鈕與程式裡的跳轉網址（先解開常見混淆），通往仿冒網址就提醒 |
 | 網頁程式執行時 | `page-links.js`（網頁環境）→ `content.js` | 觀察解碼函式輸出、`window.open`、伺服器回傳的資料裡出現的網域，交給引擎檢查 |
 | 開信、看訊息時 | `content.js` 依 `src/adapters/message-sites.js` 讀取內容 → `assessMessage` | 信件上方警告；簡訊與聊天訊息浮動警告或外框 |
-| 送出卡號、驗證碼前 | `content.js`、`page-watch.js` | 送出前確認；偵測打字途中偷傳卡號 |
+| 內嵌框架載入後 | `src/content/frame.js` → `background.js` | 回報框架裡有哪些欄位與文字（不含輸入內容），和外層網頁一起判斷 |
+| 送出卡號、驗證碼、身分證＋入帳帳號前 | `content.js`、`page-watch.js` | 送出前確認；偵測打字途中偷傳卡號 |
 | 導航過程中 | `background.js` 的 `webNavigation`、`webRequest.onBeforeRedirect` | 記下這個分頁的**來源鏈**：伺服器轉址、網頁程式轉址的每一站，以及從哪個分頁（例如 Google 訊息）點過來；存在 `storage.session`，判斷網頁時一起交給引擎 |
 | 網頁程式執行時 | `page-behavior.js`（網頁環境）→ `content.js` | 觀察**網頁行為**與**資料流向**：帶資料送出的請求送到哪些網域、剪貼簿被寫入電腦指令、困住上一頁、debugger 陷阱、封鎖右鍵。只回報網域與是非值，不記錄輸入內容。`content.js` 準備好時送 `behavior-hello`，補收網頁一載入就發生的行為 |
 | 網頁載入後 | `content.js` 的 `collectVisual()` | 看**畫面**：網頁畫出來的假網址列（必須在密碼、卡號、驗證碼欄位附近，且顯示完整網址或鎖頭）、頁首寫的網址、整頁圖片化、「按 Win+R 貼上」的假驗證指示 |

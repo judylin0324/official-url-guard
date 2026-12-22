@@ -1,4 +1,4 @@
-import { renderVerdict, h, send, ageLabel } from './ui.js';
+import { renderVerdict, h, send, ageLabel, handoutList, channelsNode } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,11 +45,11 @@ function actionButtons(v, tab) {
     });
     box.append(btn);
   }
-  if (['unknown', 'caution'].includes(v.level)) {
+  if (['unknown', 'caution'].includes(v.level) && !v.shared) {
     box.append(h('button', {
       class: 'btn small', text: '信任此網站',
       title: `把 ${domain} 加入自訂信任清單`,
-      onclick: async () => { await send({ type: 'trustDomain', domain }); refresh(); },
+      onclick: async () => { await send({ type: 'trustDomain', domain, url: v.url }); refresh(); },
     }));
   }
   if (['danger', 'caution', 'platform'].includes(v.level)) {
@@ -108,7 +108,8 @@ async function manualCheck() {
       ]));
     }
   }
-  if (r.noUrl) nodes.push(h('div', { class: 'verdict lv-unknown' }, [h('div', { class: 'title', text: '訊息裡找不到網址' })]));
+  if (r.noUrl && !r.messageNotes.length) nodes.push(h('div', { class: 'verdict lv-unknown' }, [h('div', { class: 'title', text: '訊息裡沒有網址，沒辦法判斷真假' }), h('div', { text: '要你轉帳、給驗證碼或加 LINE 的，請先撥 165 確認。' })]));
+  if (r.handout && !r.items.some((v) => ['danger', 'caution', 'platform'].includes(v.level))) nodes.push(channelsNode({ topic: r.handout.topic, items: r.handout.items }));
   for (const note of r.messageNotes) nodes.push(h('div', { class: 'verdict lv-caution', style: 'margin-top:6px', text: note }));
   out.replaceChildren(...nodes);
 }
@@ -128,6 +129,13 @@ $('manualInput').addEventListener('paste', (e) => {
   box.setRangeText(insert, box.selectionStart, box.selectionEnd, 'end');
   manualCheck();
 });
+// 發放現況：打開時才讀取
+async function renderPayouts() {
+  const r = await send({ type: 'handouts', query: $('payoutQuery').value });
+  if (r) $('payoutList').replaceChildren(handoutList(r));
+}
+$('payouts').addEventListener('toggle', () => { if ($('payouts').open) renderPayouts(); });
+$('payoutQuery').addEventListener('input', renderPayouts);
 $('manualBtn').addEventListener('click', manualCheck);
 $('manualInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); manualCheck(); } });
 $('openOptions').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });

@@ -99,11 +99,19 @@ function checkMessage_(msg, ctx) {
   var html = msg.getBody() || '';
   var links = [];
   var re = /href\s*=\s*["']([^"']+)["']/gi, m;
-  while ((m = re.exec(html)) && links.length < 50) {
+  // 同一個網站留 3 個：信裡塞幾十個官方連結，也擠不掉最後那個假連結
+  var perHost = {};
+  while ((m = re.exec(html)) && links.length < 80) {
     var href = m[1].replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/').replace(/&#47;/g, '/');
-    if (/^https?:\/\//i.test(href)) links.push(href);
+    var host = (href.match(/^https?:\/\/([^\/?#]+)/i) || [])[1];
+    if (!host) continue;
+    host = host.toLowerCase();
+    if (perHost[host] >= 3 || links.indexOf(href) >= 0) continue;
+    perHost[host] = (perHost[host] || 0) + 1;
+    links.push(href);
   }
-  var text = (msg.getSubject() || '') + '\nFrom: ' + from + '\n' + (msg.getPlainBody() || '').slice(0, 8000);
+  // 寄件人另外傳（sender），不放進內文：寄件人的網域不是「信裡的連結」
+  var text = (msg.getSubject() || '') + '\n' + (msg.getPlainBody() || '').slice(0, 8000);
   var r;
   try {
     r = OUG.assessMessage(text, ctx, { links: links, sender: sender });

@@ -4,6 +4,7 @@
 (() => {
   if (window.top !== window || window.__ougWatch) return;
   try { Object.defineProperty(window, '__ougWatch', { value: true }); } catch { return; }
+  const post = window.postMessage.bind(window); // 先存起來：網頁之後改掉 window.postMessage 也擋不住回報
 
   const secrets = []; // { value, kind, at }，最多 6 筆
   let lastAct = 0; // 使用者最後一次按按鈕、送出表單、按 Enter 的時間
@@ -104,7 +105,7 @@
     const key = `${host}|${hit.kind}|${beforeSubmit}`;
     if (reported.has(key)) return;
     reported.add(key);
-    try { window.postMessage({ __oug: 'exfil', host, kind: hit.kind, beforeSubmit }, '*'); } catch { /* 忽略 */ }
+    try { post({ __oug: 'exfil', host, kind: hit.kind, beforeSubmit }, '*'); } catch { /* 忽略 */ }
   }
 
   function inspect(url, body) {

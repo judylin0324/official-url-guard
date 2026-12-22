@@ -1,8 +1,12 @@
 // 背景服務：攔截高風險網址、更新工具列徽章、處理通報與清單更新
-import { buildContext, assessUrl, assessPage, assessMessage } from './lib/checker.js';
+import { buildContext, assessUrl, assessPage, assessMessage, sharedKey } from './lib/checker.js';
+import { setHandouts, lookupHandouts } from './lib/handout.js';
+import { HANDOUTS } from './data/handouts.js';
+import { validateHandouts } from './lib/remote-handouts.js';
+import { GATEWAY_HOSTS, ACS_HOSTS } from './data/payment-data.js';
 import { parseHost, normalizeDomain, isIp } from './lib/domain.js';
 import { parseDomainList, sanitizeDomains } from './lib/blocklist.js';
-import { OFFICIAL_SITES } from './data/official-sites.js';
+import { OFFICIAL_SITES, OFFICIAL_ASOF } from './data/official-sites.js';
 import { LIST_SOURCES, FEED } from './data/list-sources.js';
 import { issueUrl, PROJECT } from './data/project.js';
 import { validateRemoteOfficial } from './lib/remote-official.js';
@@ -33,11 +37,16 @@ const ALLOW_MINUTES = 30;
 let statePromise = null;
 
 async function loadState() {
-  const data = await chrome.storage.local.get(['settings', 'userTrusted', 'userBlocked', 'blocklist165', 'blocklistManual', 'lineIds165', 'rdapCache', 'officialRemote']);
+  const data = await chrome.storage.local.get(['settings', 'userTrusted', 'userBlocked', 'blocklist165', 'blocklistManual', 'lineIds165', 'rdapCache', 'officialRemote', 'handoutsRemote']);
   const settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
   const remote = data.officialRemote;
-  const useRemote = settings.remoteOfficial && remote && Array.isArray(remote.sites) && remote.sites.length;
+  // 線上清單比內建的舊（剛更新擴充功能），或超過 45 天沒有更新成功：用內建的
+  const useRemote = settings.remoteOfficial && remote && Array.isArray(remote.sites) && remote.sites.length
+    && Date.parse(remote.generatedAt) >= Date.parse(OFFICIAL_ASOF) && Date.now() - (remote.fetchedAt || 0) < 45 * 86400000;
+  const hand = data.handoutsRemote;
+  setHandouts(settings.remoteOfficial && hand && hand.asOf >= HANDOUTS.asOf ? hand : null);
   const ctx = buildContext({
+    confirmed: new Set(OFFICIAL_SITES.flatMap((s) => s.domains)),
     sites: useRemote ? remote.sites : OFFICIAL_SITES,
     userTrusted: data.userTrusted || [],
     userBlocked: data.userBlocked || [],
@@ -56,7 +65,7 @@ function getState() {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   const keys = Object.keys(changes);
-  if (keys.some((k) => ['settings', 'userTrusted', 'userBlocked', 'blocklist165', 'blocklistManual', 'lineIds165', 'rdapCache', 'officialRemote'].includes(k))) statePromise = null;
+  if (keys.some((k) => ['settings', 'userTrusted', 'userBlocked', 'blocklist165', 'blocklistManual', 'lineIds165', 'rdapCache', 'officialRemote', 'handoutsRemote'].includes(k))) statePromise = null;
   if (keys.some((k) => ['settings', 'userBlocked', 'userTrusted', 'blocklist165', 'blocklistManual'].includes(k))) scheduleSync();
 });
 
@@ -70,6 +79,19 @@ function scheduleSync() {
 }
 
 let dnrRuleCount = null; // null＝尚未確認
+let dnrExcluded = null; // 上次同步時放行的網域（null＝服務剛醒來，還不知道）
+// 規則可以寫 IPv4，不能寫 IPv6
+const dnrHost = (d) => !isIp(d) || /^\d{1,3}(\.\d{1,3}){3}$/.test(d);
+/** 這個網站是不是真的會被 declarativeNetRequest 擋下（放行過的、IPv6 都不會） */
+async function dnrCovers(host) {
+  if (!dnrHost(host) || !(await dnrActive())) return false;
+  if (!dnrExcluded) {
+    const rules = await chrome.declarativeNetRequest.getDynamicRules();
+    dnrExcluded = new Set((rules[0] && rules[0].condition.excludedRequestDomains) || []);
+  }
+  for (let h = host; h; h = h.includes('.') ? h.slice(h.indexOf('.') + 1) : '') if (dnrExcluded.has(h)) return false;
+  return true;
+}
 async function dnrActive() {
   if (dnrRuleCount === null) dnrRuleCount = (await chrome.declarativeNetRequest.getDynamicRules()).length;
   return dnrRuleCount > 0;
@@ -90,10 +112,10 @@ async function doSyncBlockRules() {
   const st = await getState();
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   const domains = st.settings.blockDanger
-    ? [...new Set([...st.ctx.blocklist, ...st.ctx.userBlocked])].filter((d) => d && !isIp(d))
+    ? [...new Set([...st.ctx.blocklist, ...st.ctx.userBlocked])].filter((d) => d && dnrHost(d))
     : [];
   // 使用者選擇「仍要前往」或「加入信任」的網域不攔截
-  const allowed = [...new Set([...Object.keys(await getAllowed()), ...st.ctx.userTrusted])].filter((d) => d && !isIp(d));
+  const allowed = [...new Set([...Object.keys(await getAllowed()), ...st.ctx.userTrusted])].filter((d) => d && dnrHost(d));
   const addRules = [];
   for (let i = 0; i < domains.length; i += DNR_CHUNK) {
     addRules.push({
@@ -113,6 +135,7 @@ async function doSyncBlockRules() {
   }
   await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing.map((r) => r.id), addRules });
   dnrRuleCount = addRules.length;
+  dnrExcluded = new Set(allowed);
   return addRules.length;
 }
 
@@ -133,6 +156,7 @@ async function allowHost(host) {
   allowed[host] = Date.now() + ALLOW_MINUTES * 60 * 1000;
   await chrome.storage.session.set({ allowedHosts: allowed });
   await syncBlockRules();
+  chrome.alarms.create('allowExpired', { delayInMinutes: ALLOW_MINUTES + 0.5 }); // 時間到就恢復攔截
 }
 
 // ───────── 判斷 ─────────
@@ -145,9 +169,10 @@ async function assess(url) {
     if (cached && cached.created) age = ageDays(cached.created);
   } catch { /* 無效網址 */ }
   const v = assessUrl(url, st.ctx, { domainAgeDays: age });
+  v.shared = Boolean(sharedKey(url)); // 很多人共用的網站：不能整個加入信任
   // 來自詐騙信的連結：單看網址可能看不出問題（yarlgs.com），但信件內容已經判定是詐騙
   if (!['official', 'gov', 'trusted', 'skip', 'invalid', 'danger'].includes(v.level)) {
-    const hit = await mailContextHit(v.host);
+    const hit = await mailContextHit(v.host, url);
     if (hit) {
       return {
         ...v, level: 'danger', score: Math.max(v.score, 90), source: 'mail', impersonating: hit.impersonating || v.impersonating,
@@ -160,9 +185,12 @@ async function assess(url) {
 
 // ───────── 詐騙信裡的連結：記住 2 小時，點了一樣攔截 ─────────
 const MAIL_CONTEXT_MS = 2 * 60 * 60 * 1000;
-async function mailContextHit(host) {
+async function mailContextHit(host, url) {
   if (!host) return null;
   const { mailContext = {} } = await chrome.storage.session.get('mailContext');
+  // Google 表單、短網址這類共用網站只比對「那一份」，不能連使用者自己的文件一起擋
+  const shared = url && sharedKey(url);
+  if (shared) { const e = mailContext[shared]; return e && e.until > Date.now() ? e : null; }
   let h = host;
   while (h && h.includes('.')) {
     const e = mailContext[h];
@@ -178,7 +206,7 @@ async function rememberMailContext(items) {
   for (const v of items) {
     if (v.level !== 'danger' || !v.host) continue;
     const top = v.reasons.find((r) => r.weight > 0);
-    mailContext[v.host] = { reason: top ? top.text : '信件內容可疑', impersonating: v.impersonating || null, until: now + MAIL_CONTEXT_MS };
+    mailContext[sharedKey(v.url) || v.host] = { reason: top ? top.text : '信件內容可疑', impersonating: v.impersonating || null, until: now + MAIL_CONTEXT_MS };
   }
   await chrome.storage.session.set({ mailContext });
 }
@@ -288,7 +316,7 @@ async function guard(tabId, url) {
   const verdict = await assess(url);
   const st = await getState();
   // 清單上的網域已由 declarativeNetRequest 在送出請求前攔下，不重複導向
-  if (verdict.source === 'list' && (await dnrActive())) return verdict;
+  if (verdict.source === 'list' && (await dnrCovers(verdict.host))) return verdict;
   if (verdict.level === 'danger' && st.settings.blockDanger && !(await isAllowed(verdict.host))) {
     const last = recentRedirect.get(tabId);
     if (!last || last.url !== url || Date.now() - last.at > 3000) {
@@ -332,7 +360,27 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   recentRedirect.delete(tabId);
   chains.delete(tabId);
   pendingNav.delete(tabId);
+  frameForms.delete(tabId);
 });
+
+// ───────── 內嵌框架裡的表單（src/content/frame.js 回報）─────────
+const frameForms = new Map(); // tabId → Map(frameId → 框架的欄位與文字)
+const hostUnder = (host, list) => list.some((d) => host === d || host.endsWith('.' + d));
+/**
+ * 金流、銀行 3-D 驗證、官方網站的框架不看。
+ * 大小只看絕對值（frame.js 已略過小於 240×120 的）：手機寬度的假表單放在大螢幕上只占一小塊，不能用比例判斷。
+ */
+async function framesFor(tabId) {
+  const out = [];
+  for (const f of (frameForms.get(tabId) || new Map()).values()) {
+    if (hostUnder(f.host, Object.keys(GATEWAY_HOSTS)) || hostUnder(f.host, ACS_HOSTS)) continue;
+    // 只有驗證碼欄位：多半是銀行的刷卡驗證畫面
+    if (!Object.entries(f.fields).some(([k, v]) => v && !['otp', 'expiry', 'password', 'contact'].includes(k))) continue;
+    if (['official', 'gov', 'trusted'].includes((await assess(f.url)).level)) continue;
+    out.push(f);
+  }
+  return out;
+}
 
 // ───────── 來源鏈：這個分頁是從哪裡、經過哪些轉址來的 ─────────
 // 只存網站與路徑（查詢參數常帶個人代碼，不存），放在瀏覽器關閉就清除的 session 儲存區，不上傳。
@@ -373,6 +421,7 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(async (d) => {
 });
 chrome.webNavigation.onCommitted.addListener(async (d) => {
   if (d.frameId !== 0 || d.tabId < 0) return;
+  frameForms.delete(d.tabId);
   const q = d.transitionQualifiers || [];
   const prev = await getChain(d.tabId);
   const hops = (pendingNav.get(d.tabId) || { hops: [] }).hops.map((url) => ({ url, via: 'server' }));
@@ -722,8 +771,11 @@ async function update165() {
         continue;
       }
       try {
-        const domains = parseDomainList(await fetchText(src.url));
-        if (!domains.length) throw new Error('檔案裡找不到網域');
+        const text = await fetchText(src.url);
+        // 公司代理伺服器、登入頁回的是網頁，不是清單
+        if (/^\s*<(?:!doctype|html|head|body)/i.test(text)) throw new Error('下載到的是網頁，不是清單');
+        const domains = parseDomainList(text);
+        if (domains.length < (src.minCount || 1)) throw new Error(domains.length ? `筆數太少（${domains.length}）` : '檔案裡找不到網域');
         all.push(...domains);
         results.push({ id: src.id, name: src.name, ok: true, count: domains.length });
       } catch (e) {
@@ -732,14 +784,22 @@ async function update165() {
     }
     const okCount = results.filter((r) => r.ok).length;
     if (!okCount) return { ok: false, error: '所有來源都無法下載，請確認網路連線', sources: results };
-    const { kept, removed } = sanitizeDomains(all, st.ctx);
-    await chrome.storage.local.set({ blocklist165: { domains: kept, updatedAt: Date.now(), sources: results, removed: removed.slice(0, 50) } });
+    // 只用內建的官方清單來淨化：線上清單如果混進詐騙網域，不能讓它反過來保護自己
+    const { kept: fresh, removed } = sanitizeDomains(all, buildContext({ sites: OFFICIAL_SITES, userTrusted: [...st.ctx.userTrusted] }));
+    // 部分來源失敗、筆數掉很多：和舊資料合併，不能讓九成的涉詐網域一夕消失。
+    // 連續 14 天都這樣，就當作清單真的變少了
+    const old = st.blocklistInfo;
+    const fullAt = (old && (old.fullAt || old.updatedAt)) || 0;
+    const partial = Boolean(!feed.ok && results.some((r) => !r.ok) && old && old.domains && fresh.length < old.domains.length * 0.7 && Date.now() - fullAt < 14 * 86400000);
+    const kept = partial ? [...new Set([...fresh, ...old.domains])] : fresh;
+    await chrome.storage.local.set({ blocklist165: { domains: kept, updatedAt: Date.now(), fullAt: partial ? fullAt : Date.now(), partial, sources: results, removed: removed.slice(0, 50) } });
     const rules = await syncBlockRules().catch(() => 0); // 立刻生效，不等排程
     // 檢查用的涉詐網域：剛下載的、手動匯入的、使用者封鎖的全部都算
     const forbidden = new Set([...kept, ...st.ctx.blocklist, ...st.ctx.userBlocked]);
     const official = st.settings.remoteOfficial ? await updateOfficial(forbidden) : null;
     const logos = st.settings.remoteOfficial ? await updateLogos() : null;
-    return { ok: true, count: kept.length, removed: removed.length, removedSample: removed.slice(0, 10), rules, sources: results, official, logos };
+    const handouts = st.settings.remoteOfficial ? await updateHandouts() : null;
+    return { ok: true, partial, handouts, count: kept.length, removed: removed.length, removedSample: removed.slice(0, 10), rules, sources: results, official, logos };
   })();
   try { return await updating; } finally { updating = null; }
 }
@@ -765,7 +825,20 @@ async function updateOfficial(forbidden) {
   }
 }
 
+/** 政府發錢的發放現況：官方網站公布、開始登記時，不用等擴充功能改版 */
+async function updateHandouts() {
+  try {
+    const v = validateHandouts(JSON.parse(await fetchText(PROJECT.pages + 'handouts.json', 15000)), HANDOUTS);
+    if (!v.ok) return { ok: false, error: v.error };
+    await chrome.storage.local.set({ handoutsRemote: { ...v.data, fetchedAt: Date.now() } });
+    return { ok: true, asOf: v.data.asOf, count: v.data.items.length };
+  } catch (e) {
+    return { ok: false, error: e.name === 'AbortError' ? '連線逾時' : e.message };
+  }
+}
+
 chrome.alarms.onAlarm.addListener(async (a) => {
+  if (a.name === 'allowExpired') { await syncBlockRules().catch(() => {}); return; }
   if (a.name !== 'update165') return;
   const st = await getState();
   if (st.settings.autoUpdateLists) update165();
@@ -777,7 +850,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   chrome.alarms.create('update165', { periodInMinutes: 24 * 60, delayInMinutes: 1 });
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: 'check-link', title: '用官網守門員檢查這個連結（不開啟）', contexts: ['link'] });
-    chrome.contextMenus.create({ id: 'check-selection', title: '用官網守門員檢查選取的網址', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'check-selection', title: '用官網守門員檢查選取的訊息或網址', contexts: ['selection'] });
   });
   await syncBlockRules().catch(() => {});
   if (details.reason === 'install') {
@@ -790,10 +863,13 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 chrome.runtime.onStartup.addListener(() => { syncBlockRules().catch(() => {}); });
 
 // ───────── 右鍵選單：不用點開就能檢查 ─────────
-chrome.contextMenus.onClicked.addListener((info) => {
-  const raw = info.menuItemId === 'check-link' ? info.linkUrl : info.selectionText;
+chrome.contextMenus.onClicked.addListener(async (info) => {
+  const link = info.menuItemId === 'check-link';
+  const raw = link ? info.linkUrl : info.selectionText;
   if (!raw) return;
-  const url = chrome.runtime.getURL('src/pages/check.html') + '?q=' + encodeURIComponent(raw);
+  // 選取的訊息放在瀏覽器關閉就清除的暫存區，不放在網址裡（網址會留在瀏覽紀錄）
+  if (!link) await chrome.storage.session.set({ checkText: raw.slice(0, 8000) });
+  const url = chrome.runtime.getURL('src/pages/check.html') + (link ? `?q=${encodeURIComponent(raw.slice(0, 4000))}` : '?selection=1');
   chrome.windows.create({ url, type: 'popup', width: 440, height: 680 });
 });
 
@@ -837,6 +913,43 @@ async function handle(msg, sender) {
       return { level: v.level, settings: st.settings };
     }
 
+    case 'frameFields': {
+      // 內嵌框架裡有要人填的欄位：記下來，請主頁面重新判斷（只有欄位種類和框架的文字，沒有輸入的內容）
+      if (!sender.tab || !sender.frameId || !/^(https?|about|data|blob):/i.test(sender.url || '')) return { ok: false };
+      // 直接寫在網頁裡的框架（srcdoc、data:）沒有自己的網址，算在外層網頁頭上
+      const src = [sender.url, sender.origin, sender.tab.url].find((x) => /^https?:/i.test(x || ''));
+      let host = '';
+      try { host = new URL(src).hostname.toLowerCase(); } catch { return { ok: false }; }
+      if (!frameForms.has(tabId)) frameForms.set(tabId, new Map());
+      const str = (x, n) => String(x || '').slice(0, n);
+      const forms = frameForms.get(tabId);
+      if (forms.size >= 12 && !forms.has(sender.frameId)) return { ok: false };
+      forms.set(sender.frameId, {
+        url: src, host, w: Number(msg.w) || 0, h: Number(msg.h) || 0, fields: msg.fields || {}, typed: msg.typed || {},
+        title: str(msg.title, 300), identityText: str(msg.identityText, 600), bodyText: str(msg.bodyText, 8000), claimAction: msg.claimAction ? str(msg.claimAction, 20) : null,
+      });
+      chrome.tabs.sendMessage(tabId, { type: 'recheck' }, { frameId: 0 }).catch(() => {});
+      return { ok: true };
+    }
+
+    case 'overlayTampered': {
+      // 網頁把全頁警告藏起來了：整個分頁換成擴充功能自己的警告頁
+      if (tabId == null || !sender.tab || !/^https?:/i.test(sender.tab.url || '')) return { ok: false };
+      await chrome.tabs.update(tabId, { url: warningUrl(sender.tab.url) });
+      return { ok: true };
+    }
+
+    case 'warnVerdict': {
+      // 警告頁：網頁內容的判斷比單看網址更完整，有的話就用它說明原因
+      const v = await assess(msg.url);
+      const saved = tabId != null ? await getVerdict(tabId) : null;
+      return saved && saved.url === v.url && RANK[saved.level] > RANK[v.level] ? { ...saved, shared: v.shared } : v;
+    }
+
+    case 'handouts':
+      await getState(); // 先套用線上更新的發放資料
+      return lookupHandouts(String(msg.query || '').slice(0, 40));
+
     case 'countBlocked':
       await countBlocked(msg.kind === 'page' ? 'page' : 'url');
       return { ok: true };
@@ -845,7 +958,10 @@ async function handle(msg, sender) {
       const url = (sender.tab && sender.tab.url) || msg.signals.url;
       const base = await assess(url);
       // 來源鏈由背景記錄（內容腳本看不到轉址的過程）
-      if (tabId != null) msg.signals.chain = await getChain(tabId);
+      if (tabId != null) {
+        msg.signals.chain = await getChain(tabId);
+        msg.signals.frames = await framesFor(tabId);
+      }
       const verdict = assessPage(msg.signals, st.ctx, base);
       if (tabId != null) {
         const prev = await getVerdict(tabId);
@@ -933,6 +1049,8 @@ async function handle(msg, sender) {
 
     case 'trustDomain':
     case 'blockDomain': {
+      // Google 表單、短網址、架站平台上的頁面：信任整個網域等於放行上面所有的詐騙表單
+      if (msg.type === 'trustDomain' && msg.url && (sharedKey(msg.url) || parseHost(new URL(msg.url).hostname).platform)) return { ok: false, shared: true };
       const key = msg.type === 'trustDomain' ? 'userTrusted' : 'userBlocked';
       const other = key === 'userTrusted' ? 'userBlocked' : 'userTrusted';
       const d = normalizeDomain(msg.domain);
@@ -1028,4 +1146,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // 給自動化測試用
-globalThis.__oug = { assess, getState, buildReportText, syncBlockRules, update165, domainAge, updateLogos, resetAi: () => { aiBase = null; aiCache.clear(); aiStatusCache = { at: 0, value: null }; } };
+globalThis.__oug = { assess, getState, updateHandouts, frameForms, buildReportText, syncBlockRules, update165, domainAge, updateLogos, resetAi: () => { aiBase = null; aiCache.clear(); aiStatusCache = { at: 0, value: null }; } };

@@ -57,7 +57,7 @@ export const PAYMENT_CHANNELS = [
     ],
   },
   {
-    topic: '健保費', match: /健保/,
+    topic: '健保費', match: /健保(?!卡號)/,
     items: [{ name: '衛生福利部中央健康保險署', url: 'https://www.nhi.gov.tw/' }, { name: '健保快易通 App' }],
   },
   {

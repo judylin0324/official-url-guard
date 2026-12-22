@@ -28,7 +28,8 @@ test('官方網站、政府網域', () => {
   assert.equal(level('https://www.ctbcbank.com/twrbo/'), 'official');
   assert.equal(level('https://www.esunbank.com/zh-tw/personal'), 'official');
   assert.equal(level('https://www.mvdis.gov.tw/'), 'official');
-  assert.equal(level('https://www.ntpc.gov.tw/'), 'gov');
+  assert.equal(level('https://www.ntpc.gov.tw/'), 'official'); // 縣市政府列在官方清單，會顯示名稱
+  assert.equal(level('https://www.cwa.gov.tw/'), 'gov');
   assert.equal(level('https://www.ntu.edu.tw/'), 'gov');
   assert.equal(level('https://pma.gov.taipei/'), 'official');
   assert.equal(level('https://fraudbuster.digiat.org.tw/accessibility/index'), 'official');
@@ -314,7 +315,20 @@ test('官方清單線上更新：通過檢查才採用', async () => {
   const good = exportOfficial(OFFICIAL_SITES);
   assert.equal(validateRemoteOfficial(good, OFFICIAL_SITES).ok, true);
   const mutate = (fn) => { const j = JSON.parse(JSON.stringify(good)); fn(j); return validateRemoteOfficial(j, OFFICIAL_SITES, new Set(['scam-shop.top'])); };
-  assert.equal(mutate((j) => j.sites[0].domains.push('scam-shop.top')).ok, false);   // 涉詐清單上的網域
+  const listed = mutate((j) => j.sites[0].domains.push('scam-shop.top'));             // 涉詐清單上的網域：只拿掉這一個
+  assert.equal(listed.ok, true);
+  assert.deepEqual(listed.dropped, ['scam-shop.top']);
+  assert.ok(!listed.sites.some((x) => x.domains.includes('scam-shop.top')));
+  // 名稱像政府、像發錢的新項目，網域不是 .gov.tw 就不收
+  for (const site of [{ name: '全民+1 普發現金登記網', category: '網路服務', domains: ['cash2027-apply.com'] }, { name: '花蓮縣政府現金登記', category: '政府機關', domains: ['hualien-gov-tw.com'] }]) {
+    const r = mutate((j) => j.sites.push(site));
+    assert.deepEqual(r.dropped, site.domains);
+    assert.ok(!r.sites.some((x) => x.name === site.name));
+  }
+  assert.equal(mutate((j) => { j.sites.find((x) => x.name === '玉山銀行').home = 'esun-verify.top'; }).ok, false); // 官網按鈕被改到別的網域
+  assert.equal(mutate((j) => { j.sites[0].aliases = ['的']; }).ok, false);            // 太短的別名會讓正常網站被當成冒名
+  assert.equal(mutate((j) => { j.sites = j.sites.slice(-200); }).ok, false);          // 一次移除太多
+  assert.equal(mutate((j) => { j.generatedAt = 'garbage'; }).ok, false);
   assert.equal(mutate((j) => j.sites[1].domains.push('com.tw')).ok, false);          // 後綴本身
   assert.equal(mutate((j) => j.sites[2].domains.push('github.io')).ok, false);       // 整個架站平台
   assert.equal(mutate((j) => { j.sites = j.sites.slice(0, 50); }).ok, false);        // 機構數不合理
@@ -322,6 +336,29 @@ test('官方清單線上更新：通過檢查才採用', async () => {
   const ok = mutate((j) => j.sites.push({ name: '新機構', category: '購物', domains: ['new-official-shop.com.tw'] }));
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.added, ['new-official-shop.com.tw']);
+  // 內建清單沒有的新網域：先不當成官方，也不當成冒牌；.gov.tw 照常
+  const live = buildContext({ sites: ok.sites, confirmed: new Set(OFFICIAL_SITES.flatMap((x) => x.domains)) });
+  const v = assessUrl('https://new-official-shop.com.tw/', live);
+  assert.equal(v.level, 'unknown');
+  assert.equal(v.pending, '新機構');
+  assert.equal(assessUrl('https://www.ctbcbank.com/', live).level, 'official');
+});
+
+test('發放資料線上更新：只收 .gov.tw 官網，格式或日期不對就沿用內建版本', async () => {
+  const { exportHandouts, validateHandouts } = await import('../src/lib/remote-handouts.js');
+  const { HANDOUTS } = await import('../src/data/handouts.js');
+  const good = exportHandouts(HANDOUTS);
+  assert.deepEqual(validateHandouts(good, HANDOUTS).data.items.map((x) => x.id), HANDOUTS.items.map((x) => x.id));
+  const mutate = (fn) => { const j = JSON.parse(JSON.stringify(good)); fn(j); return validateHandouts(j, HANDOUTS); };
+  assert.equal(mutate((j) => { j.items[0].site = '10000.gov.tw'; }).ok, true);
+  for (const site of ['10000gov.vip', '10000.gov.tw.evil.com', 'gov.tw', 'mof-gov.tw']) assert.equal(mutate((j) => { j.items[0].site = site; }).ok, false, site);
+  assert.equal(mutate((j) => { j.items[0].officeSite = 'twmof.info'; }).ok, false);
+  assert.equal(mutate((j) => { j.items[0].notBefore = 'soon'; }).ok, false);
+  assert.equal(mutate((j) => { j.items[0].when = '<img src=x>'; }).ok, false);
+  assert.equal(mutate((j) => { j.items[0].sources = ['javascript:alert(1)']; }).ok, false);
+  assert.equal(mutate((j) => { j.asOf = '2020-01-01'; }).ok, false);
+  assert.equal(mutate((j) => { j.generatedAt = '2099-01-01T00:00:00Z'; }).ok, false);
+  assert.equal(mutate((j) => { j.items = []; }).ok, false);
 });
 
 // ───────── Email（依使用者實際收到的詐騙信改寫：追蹤代碼、案件編號已替換）─────────

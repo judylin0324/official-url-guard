@@ -108,6 +108,24 @@ export function channelsNode(ch) {
   ]);
 }
 
+/** 政府發錢的發放現況（中央＋各縣市鄉鎮） */
+export function handoutList({ rows, asOf, note }) {
+  return h('div', { class: 'handouts' }, [
+    note ? h('p', { class: 'handout-note', text: note }) : null,
+    ...rows.map((r) => h('details', { class: `handout st-${r.void ? 'void' : r.key}` }, [
+      h('summary', {}, [h('span', { class: 'handout-tag', text: r.status }), ' ', r.title]),
+      h('p', { text: `${r.when}${r.confirmed ? '' : '（依新聞報導，未見官方公告原文）'}` }),
+      h('p', { text: r.how }),
+      h('p', {}, [
+        h('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.site ? `官方網站 ${r.site}` : `${r.office}官網` }),
+        r.source ? ' · ' : '',
+        r.source ? h('a', { href: r.source, target: '_blank', rel: 'noopener', text: '資料出處' }) : null,
+      ]),
+    ])),
+    h('p', { class: 'muted', text: `資料日期 ${asOf.replace(/-/g, '/')}。沒列出來的地方不代表沒有發，請打公所電話問；政府不會用簡訊、LINE 傳登記連結。` }),
+  ]);
+}
+
 /** 網域註冊日期的文字 */
 export function ageLabel(r) {
   if (!r || !r.created) return r && r.status === 'unsupported' ? '這種網域查不到註冊日期' : '查不到註冊日期（有些國家的網域不公開）';

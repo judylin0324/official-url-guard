@@ -20,7 +20,7 @@ function toast(msg) {
 }
 
 async function init() {
-  const v = await send({ type: 'assess', url: target });
+  const v = await send({ type: 'warnVerdict', url: target });
   if (!v) return;
   $('host').replaceWith(Object.assign(hostWithRegistrable(v), { id: 'host', className: 'host' }));
   $('reasons').replaceChildren(...v.reasons.filter((r) => r.weight > 0 || v.reasons.length === 1).slice(0, 5).map((r) => h('li', { text: r.text })));
@@ -48,8 +48,11 @@ async function init() {
     }
   });
   $('ack').addEventListener('change', (e) => { $('proceed').disabled = !e.target.checked; $('trust').disabled = !e.target.checked; });
+  // Google 表單、短網址這類很多人共用的網站，不能整個加入信任，只提供「仍要前往」
+  if (v.shared || v.match) $('trust').hidden = true;
   $('trust').addEventListener('click', async () => {
-    await send({ type: 'trustDomain', domain: v.registrable || v.host });
+    const r = await send({ type: 'trustDomain', domain: v.registrable || v.host, url: v.url });
+    if (r && r.shared) { toast('這個網域有很多人共用，不能整個加入信任。請改用「仍要前往」。'); return; }
     location.replace(v.url);
   });
   $('proceed').addEventListener('click', async () => {

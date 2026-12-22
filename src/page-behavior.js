@@ -7,6 +7,7 @@
 (() => {
   if (window.top !== window || window.__ougBehavior) return;
   try { Object.defineProperty(window, '__ougBehavior', { value: true }); } catch { return; }
+  const post = window.postMessage.bind(window); // 先存起來：網頁之後改掉 window.postMessage 也擋不住回報
 
   const here = location.hostname;
   const state = { flow: [], clipboard: null, backTrap: false, unloadTrap: false, debuggerTrap: false, blockContext: false };
@@ -17,7 +18,7 @@
 
   function send() {
     timer = null;
-    try { window.postMessage({ __oug: 'behavior', state: JSON.parse(JSON.stringify(state)) }, '*'); } catch { /* 忽略 */ }
+    try { post({ __oug: 'behavior', state: JSON.parse(JSON.stringify(state)) }, '*'); } catch { /* 忽略 */ }
   }
   const changed = () => { if (!timer) timer = setTimeout(send, 300); };
   // content.js 準備好時會打招呼：網頁一載入就發生的行為（那時 content.js 還沒在聽）在這裡補送

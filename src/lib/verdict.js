@@ -4,6 +4,7 @@
 //   1. 任何連結是「危險」→ 危險；是「可疑」→ 可疑。
 //   2. 連結看起來沒問題，但話術或寄件人可疑 → 可疑。
 //      平台連結（lin.ee、Google 表單…）不能把話術的警訊蓋掉：詐騙訊息本來就常附 LINE 連結。
+//      例外：以政府發錢為名，又叫你操作 ATM、付手續費或交驗證碼 → 沒有連結也是危險。
 //   3. 只有平台連結 → platform；其他 → null（沒有需要提醒的地方，不代表安全）。
 
 export const LEVEL_RANK = { danger: 3, caution: 2, platform: 1 };
@@ -20,9 +21,11 @@ export function worstItem(items) {
  * @param {object[]} items 每個連結的判斷結果
  * @param {string[]} notes 話術警訊
  * @param {{ problem?: string }|null} sender 寄件人
+ * @param {boolean} severe 話術本身就能確定是詐騙（以政府發錢為名，叫你操作 ATM、付手續費、交驗證碼）
  * @returns {'danger'|'caution'|'platform'|null}
  */
-export function overallVerdict(items, notes, sender) {
+export function overallVerdict(items, notes, sender, severe = false) {
+  if (severe) return 'danger';
   const worst = worstItem(items);
   const rank = worst ? LEVEL_RANK[worst.level] || 0 : 0;
   if (rank >= LEVEL_RANK.caution) return worst.level;

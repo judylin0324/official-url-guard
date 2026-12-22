@@ -17,11 +17,21 @@
 //
 // ⚠ 這份清單需要定期維護。新增網域前，請到該機構官方公告或「165 全民防騙網」確認。
 
+import { LOCAL_GOVS } from './handouts.js';
+
+// 內建清單的日期：線上清單比這個舊就不採用。改清單時一起更新
+export const OFFICIAL_ASOF = '2026-12-22';
+
 export const OFFICIAL_SITES = [
   // ───────── 政府與公共服務（.gov.tw 本身已自動視為政府網域，這裡列出是為了顯示名稱與比對冒名）─────────
   { name: '中華郵政', category: '政府機關', domains: ['post.gov.tw'], keywords: ['chunghwapost', 'twpost', 'posttw', 'post+'], aliases: ['中華郵政', 'Chunghwa Post'], anyText: true },
   { name: '監理服務網（交通部公路局）', category: '政府機關', domains: ['mvdis.gov.tw', 'thb.gov.tw'], keywords: ['mvdis'], aliases: ['監理服務網', '監理站', '監理所', '公路局', '公路總局', '交通違規罰鍰'], anyText: true },
   { name: '臺北市政府', category: '政府機關', domains: ['gov.taipei'], keywords: [], aliases: ['臺北市政府', '台北市政府', '臺北市停車管理工程處', '台北市停車管理工程處'], anyText: true },
+  // 其他縣市政府：網域名稱多半是地名（taichung、tainan），不拿來做相似比對（generic），否則 taichung-hotel.com 也會被當成冒名
+  ...LOCAL_GOVS.filter((g) => g.domain !== 'gov.taipei').map((g) => ({
+    name: `${g.place}政府`, category: '政府機關', domains: [g.domain], generic: true, keywords: [],
+    aliases: g.place.startsWith('臺') ? [`${g.place}政府`, `${g.place.replace('臺', '台')}政府`] : [`${g.place}政府`],
+  })),
   { name: '財政部電子發票整合服務平台', category: '政府機關', domains: ['einvoice.nat.gov.tw'], home: 'www.einvoice.nat.gov.tw', keywords: ['einvoice'], aliases: ['電子發票整合服務平台'], anyText: true },
   { name: '財政部稅務入口網', category: '政府機關', domains: ['etax.nat.gov.tw', 'mof.gov.tw'], home: 'www.etax.nat.gov.tw', keywords: [], aliases: ['財政部', '國稅局', '地方稅務局', '稅務入口網'], anyText: true },
   { name: '財政部關務署（EZ WAY 易利委）', category: '政府機關', domains: ['customs.gov.tw'], generic: true, keywords: ['ezway'], aliases: ['關務署', '易利委', 'EZ WAY', 'EZWAY'], anyText: true },
@@ -420,6 +430,10 @@ export const OFFICIAL_SITES = [
   { name: '上報', category: '新聞媒體', domains: ['upmedia.mg'], keywords: ['upmedia'], aliases: [] },
   { name: '壹蘋新聞網', category: '新聞媒體', domains: ['nextapple.com'], keywords: ['nextapple'], aliases: [] },
   { name: 'MSN', category: '新聞媒體', domains: ['msn.com'], keywords: [], aliases: [] },
+  // 事實查核：常引用詐騙內容來破解，不要誤判
+  { name: '台灣事實查核中心', category: '新聞媒體', domains: ['tfc-taiwan.org.tw'], generic: true, keywords: [], aliases: [] },
+  { name: 'MyGoPen', category: '新聞媒體', domains: ['mygopen.com'], generic: true, keywords: [], aliases: [] },
+  { name: 'Cofacts 真的假的', category: '新聞媒體', domains: ['cofacts.tw'], generic: true, keywords: [], aliases: [] },
   // 遊戲點數
   { name: 'MyCard', category: '遊戲點數', domains: ['mycard520.com.tw'], keywords: ['mycard'], aliases: [] },
   { name: 'GASH 樂點', category: '遊戲點數', domains: ['gashpoint.com'], keywords: ['gashpoint'], aliases: [] },
@@ -525,6 +539,17 @@ export const USER_CONTENT_RULES = [
   { suffix: 'amazonaws.com', note: 'Amazon 雲端儲存空間（任何人都能放檔案）' },
   { suffix: 'googleapis.com', path: /^\/(storage|download)\//, note: 'Google 雲端儲存空間（任何人都能放檔案）' },
   { host: 'storage.googleapis.com', note: 'Google 雲端儲存空間（任何人都能放檔案）' },
+  // 網域是大公司的，但表單、網頁、檔案是任何人都能放的：不能因為網域是官方就當成安全
+  { host: 'forms.office.com', note: 'Microsoft 表單（任何人都能建立）' },
+  { host: 'forms.cloud.microsoft', note: 'Microsoft 表單（任何人都能建立）' },
+  { host: 'forms.microsoft.com', note: 'Microsoft 表單（任何人都能建立）' },
+  { host: 'notion.so', path: /[0-9a-f]{32}/i, note: 'Notion 公開頁面（任何人都能建立）' },
+  { host: 'www.notion.so', path: /[0-9a-f]{32}/i, note: 'Notion 公開頁面（任何人都能建立）' },
+  { host: 'canva.com', path: /^\/design\//i, note: 'Canva 設計頁面（任何人都能建立）' },
+  { host: 'www.canva.com', path: /^\/design\//i, note: 'Canva 設計頁面（任何人都能建立）' },
+  { host: 'dropbox.com', path: /^\/(s|scl|sh)\//i, note: 'Dropbox 分享檔案（任何人都能上傳）' },
+  { host: 'www.dropbox.com', path: /^\/(s|scl|sh)\//i, note: 'Dropbox 分享檔案（任何人都能上傳）' },
+  { host: 'github.com', path: /\/releases\/download\//i, note: 'GitHub 上的下載檔案（任何人都能上傳）' },
 ];
 
 // 自稱是政府機關時使用的名稱：出現在要求填寫付款或個資的頁面，網址卻不是 .gov.tw，就非常可疑。
@@ -532,7 +557,7 @@ export const GOV_ALIASES = [
   '停車管理處', '停車管理工程處', '停管處', '停車場管理處', '交通局', '交通部', '監理所', '監理站', '公路局', '公路總局',
   '地方稅務局', '國稅局', '財政部', '衛生福利部', '健保署', '警政署', '刑事警察局', '警察局', '法務部', '地檢署',
   '地方法院', '區公所', '市政府', '縣政府', '戶政事務所', '數位發展部', '環境部', '體育署', '教育部', '國民健康署',
-  '國健署', '勞動部', '勞保局', '內政部', '經濟部', '行政院',
+  '國健署', '勞動部', '勞保局', '內政部', '經濟部', '行政院', '國庫署', '鄉公所', '鎮公所', '市公所',
 ];
 
 // 台灣常被冒用的政府補助／發放名目：頁面提到它們，就等於自稱是政府（真正的活動網站都在 .gov.tw）

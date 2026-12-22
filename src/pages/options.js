@@ -32,6 +32,7 @@ async function renderBlocklistStat() {
   const manual = (blocklistManual && blocklistManual.domains) || [];
   $('blStat').textContent = auto.length || manual.length
     ? `已收錄 ${(auto.length + manual.length).toLocaleString()} 個涉詐網域` + (blocklist165 ? `（更新於 ${new Date(blocklist165.updatedAt).toLocaleString('zh-TW', { hour12: false })}）` : '')
+      + (blocklist165 && blocklist165.partial ? '。部分來源這次下載失敗，先沿用上次的資料' : '')
     : '尚未下載，按「立即更新」取得清單';
   const status = new Map(((blocklist165 && blocklist165.sources) || []).map((r) => [r.id, r]));
   $('blSources').replaceChildren(...[FEED, ...LIST_SOURCES].map((src) => {

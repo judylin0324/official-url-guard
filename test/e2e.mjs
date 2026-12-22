@@ -633,22 +633,23 @@ if (upd.r && upd.r.ok) {
   console.log(`○ 略過真實清單下載測試（${(upd.r && upd.r.error) || '無網路'}）`);
 }
 
-// 17. 官方清單線上更新：通過檢查的新清單會採用；被竄改（把涉詐網域標成官方）的清單會被拒絕
+// 17. 官方清單線上更新：通過檢查的新清單會採用，但內建清單沒有的新網域先標「待確認」，不直接當官方；
+//     被竄改（把涉詐網域標成官方）時只拿掉那一個網域，不會變成官方
 const off1 = await sw.evaluate(async () => {
   await globalThis.__oug.update165();
   const v = await globalThis.__oug.assess('https://brand-new-official.com.tw/');
   const { officialRemoteStatus } = await chrome.storage.local.get('officialRemoteStatus');
-  return { level: v.level, status: officialRemoteStatus };
+  return { level: v.level, pending: v.pending, status: officialRemoteStatus };
 });
-check('官方清單線上更新：新增的機構被採用', off1.level === 'official', JSON.stringify(off1.status));
-remoteOfficial = exportOfficial([...OFFICIAL_SITES, { name: '冒充', category: '銀行', domains: ['scam-invest-tw.com'] }]);
+check('官方清單線上更新：新增的機構被採用，但先標示待確認，不直接當成官方', off1.level === 'unknown' && off1.pending === '測試新機構' && off1.status.ok, JSON.stringify(off1));
+remoteOfficial = exportOfficial([...OFFICIAL_SITES, { name: '冒充', category: '銀行', domains: ['fake-shop-tw.net'] }]);
 const off2 = await sw.evaluate(async () => {
   await globalThis.__oug.update165();
-  const v = await globalThis.__oug.assess('https://www.scam-invest-tw.com/');
+  const v = await globalThis.__oug.assess('https://www.fake-shop-tw.net/');
   const { officialRemoteStatus } = await chrome.storage.local.get('officialRemoteStatus');
   return { level: v.level, status: officialRemoteStatus };
 });
-check('官方清單線上更新：含涉詐網域的清單被拒絕', off2.level !== 'official' && off2.status && !off2.status.ok, off2.status && off2.status.error);
+check('官方清單線上更新：混進清單的涉詐網域不會變成官方，仍判危險', off2.level === 'danger', JSON.stringify(off2));
 
 // 17b. 每日彙整清單：下載得到就用它，並跳過已包含在裡面的原始來源；太舊就改用原始來源
 const feedDomains = ['feed-only-scam.top', ...Array.from({ length: 1200 }, (_, i) => `feed-scam-${i}.top`)];

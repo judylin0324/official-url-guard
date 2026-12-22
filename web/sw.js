@@ -7,14 +7,14 @@
 // 改這個檔案之後要跑 node test/web-share.mjs（會記錄伺服器實際收到什麼）。
 //
 // 有網路時一律拿最新版（清單與規則才會更新），拿不到才用上次存下來的版本。
-const CACHE = 'oug-web-v2';
+const CACHE = 'oug-web-v3';
 const SHARED = 'oug-shared'; // 還沒被網頁讀取的分享訊息（名稱要和 template.html 的 takeShared 一致）
 const HOME = new URL('./', self.location.href).href;
 const SHARE_URL = new URL('share', HOME).href; // manifest 的 share_target.action
 const SHARED_KEY = new URL('__shared', HOME).href;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([HOME, 'manifest.webmanifest', 'app-icon-192.png'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([HOME, 'manifest.webmanifest', 'app-icon-192.png', 'handouts.json'])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

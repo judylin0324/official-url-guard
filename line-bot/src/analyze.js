@@ -4,7 +4,10 @@ import { buildContext, assessMessage, assessUrl, analyzeQr, extractUrls, SHORTEN
 import { parseHost } from '../../src/lib/domain.js';
 import { LEVEL_RANK, overallVerdict } from '../../src/lib/verdict.js';
 import { OFFICIAL_SITES } from '../../src/data/official-sites.js';
+import { lookupHandouts } from '../../src/lib/handout.js';
 import { BLOCKLIST } from './generated/data.js';
+
+export { lookupHandouts };
 
 export const ctx = buildContext({ blocklist: BLOCKLIST });
 
@@ -42,12 +45,33 @@ export async function expandShortUrl(url, fetchImpl = fetch) {
 }
 
 /**
+ * 訊息塞了大量網址時，同一個網站留 2 個、最多 20 個網站：Workers 免費方案每則訊息只有 10 毫秒 CPU。
+ * 保留最前面 8 個和最後面 12 個網站（詐騙常把假連結放在一堆官方連結後面）。
+ */
+const MAX_HOSTS = 20;
+export function capHosts(text) {
+  const urls = extractUrls(text);
+  if (urls.length <= MAX_HOSTS) return text;
+  const hosts = [];
+  const byHost = new Map();
+  for (const u of urls) {
+    let host;
+    try { host = new URL(u).hostname; } catch { continue; }
+    if (!byHost.has(host)) { byHost.set(host, []); hosts.push(host); }
+    if (byHost.get(host).length < 2) byHost.get(host).push(u);
+  }
+  const keep = hosts.length <= MAX_HOSTS ? hosts : [...hosts.slice(0, 8), ...hosts.slice(-12)];
+  const words = text.replace(/https?:\/\/\S+/gi, ' ').replace(/(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi, ' ');
+  return `${words}\n${keep.flatMap((x) => byHost.get(x)).slice(0, 30).join('\n')}`;
+}
+
+/**
  * 檢查一段文字（簡訊、LINE 訊息、Email、網址、QR Code 內容）。
  * @param {string} text
  * @param {{ expand?: boolean, fetchImpl?: Function, extraLinks?: string[] }} options
  */
 export async function checkText(text, { expand = true, fetchImpl = fetch, extraLinks = [] } = {}) {
-  const clean = String(text || '').slice(0, 8000);
+  const clean = capHosts(String(text || '').slice(0, 8000));
   // 短網址先問出真正的目的地，一起判斷
   const expanded = new Map(); // 真正的目的地 → 短網址
   if (expand) {
@@ -72,12 +96,14 @@ export function buildResult(clean, expanded = new Map(), extraLinks = []) {
       : v));
   const ranked = rank(items);
   return {
-    overall: overallVerdict(ranked, r.messageNotes, r.sender), // 合併短網址之後要重新計算
+    overall: overallVerdict(ranked, r.messageNotes, r.sender, r.severe), // 合併短網址之後要重新計算
     items: ranked,
     notes: r.messageNotes,
     noUrl: r.noUrl && !extraLinks.length,
     claim: r.claim,
     sender: r.sender,
+    handout: r.handout,
+    severe: r.severe, // 沒有連結也確定是詐騙（操作 ATM、付手續費才能領補助…）
   };
 }
 

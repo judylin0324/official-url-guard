@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const ENGINE_FILES = [
-  'src/lib/domain.js', 'src/data/official-sites.js', 'src/data/risk-data.js', 'src/data/label-model.js', 'src/data/payment-data.js',
-  'src/lib/label-model-core.js', 'src/data/project.js', 'src/lib/verdict.js', 'src/lib/checker.js',
+  'src/lib/domain.js', 'src/data/handouts.js', 'src/data/known-fakes.js', 'src/lib/handout.js', 'src/data/official-sites.js', 'src/data/risk-data.js', 'src/data/label-model.js',
+  'src/data/payment-data.js', 'src/lib/label-model-core.js', 'src/data/project.js', 'src/lib/verdict.js', 'src/lib/checker.js',
 ];
 
 /** 依序串接檔案，拿掉 import／export 關鍵字 */

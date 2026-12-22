@@ -24,6 +24,17 @@
 - **使用者認為官方網站是詐騙**：多半是使用者誤會；如果是官方網站被冒用（例如官方的短網址、表單被濫用），再考慮調整。
 - 處理完關閉 Issue。
 
+### 政府發錢有新消息（官網公布、開放登記、縣市加碼）
+
+改 `src/data/handouts.js` 一個檔案就好，推上 GitHub 後擴充功能與手機網頁隔天會自動更新（LINE 機器人會自動重新部署；Gmail 要重新貼上）。
+
+1. **先看官方公告原文**，不要只看新聞或搜尋摘要。看不到原文的，`confirmed` 填 `false`，畫面會註明「依新聞報導」。
+2. 改最上面的 `asOf`（資料日期），再改那一筆的 `status`：`planned`（還沒核定）、`announced`（已公告、還沒開始）、`open`（發放中）、`closed`（截止）、`void`（沒有核定）。有 `opens`、`closes` 日期的會自動換狀態。
+3. `site`（登記官網）只能填 `.gov.tw` 或 `.gov.taipei`，**公告裡寫了才填**；沒有線上登記就留 `null`。
+4. `sources` 放公告網址。執行 `npm test`，`test/handout.test.mjs` 會檢查格式與網域。
+
+> 中央 1 萬元的登記官網在 2026-12-22 還沒公布。公布當天最重要的就是更新 `central-116` 這一筆：沒更新前，從 2027-01-05 起會顯示「可能已開始，請到官網確認」，不會誤說「還沒開放」。
+
 ### LINE 機器人沒有回應
 
 1. 打開 `設定結果.txt` 裡的 `LINE_BOT_URL`，應該看到 `"ok": true` 與涉詐清單筆數。打不開：到 Cloudflare 後台 Workers & Pages 看部署狀態。
@@ -93,7 +104,8 @@ Windows 可以直接雙擊：
 
 ```bash
 npm test                    # 單元測試（Node.js 22+，不需要安裝任何套件）
-node test/e2e.mjs           # 端對端測試（需要 playwright 與 Chromium，約 5 分鐘）
+node test/e2e.mjs           # 端對端測試（需要 playwright 與 Chromium，約 3 分鐘）
+node test/e2e-handout.mjs   # 政府發錢的端對端測試（約 30 秒，可和上一個同時跑）
 node tools/build-feed.mjs   # 試跑涉詐清單彙整
 node tools/build-pages.mjs  # 產生 GitHub Pages 網站內容到 _site/
 ```

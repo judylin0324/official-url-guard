@@ -5,6 +5,7 @@
 (() => {
   if (window.top !== window || window.__ougLinks) return;
   try { Object.defineProperty(window, '__ougLinks', { value: true }); } catch { return; }
+  const post = window.postMessage.bind(window); // 先存起來：網頁之後改掉 window.postMessage 也擋不住回報
 
   const here = location.hostname;
   const seen = new Set();
@@ -21,7 +22,7 @@
     timer = null;
     const items = pending;
     pending = [];
-    try { window.postMessage({ __oug: 'reveal', items }, '*'); } catch { /* 忽略 */ }
+    try { post({ __oug: 'reveal', items }, '*'); } catch { /* 忽略 */ }
   }
   function note(url, src) {
     try {

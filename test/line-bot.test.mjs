@@ -101,7 +101,7 @@ test('LINE 機器人：轉傳假監理站簡訊 → 危險卡片，有一鍵通�
 
 test('LINE 機器人：一般訊息、官方網址、說明與隱私指令', async () => {
   const e = env();
-  assert.match(textsOf(await send(textEvent('媽，我今天會晚一點回家，晚餐不用等我'), e)), /沒有找到網址/);
+  assert.match(textsOf(await send(textEvent('媽，我今天會晚一點回家，晚餐不用等我'), e)), /沒有網址，我沒辦法判斷真假/);
   const official = await send(textEvent('本期統一發票中獎號碼已公布，請到 https://www.einvoice.nat.gov.tw/ 查詢。'), e);
   assert.match(textsOf(official), /✓ (官方網站|政府／學術網域)/);
   assert.ok(!actionsOf(official).some((a) => a.type === 'postback' && /k=scam/.test(a.data)), '官方網站不顯示通報按鈕');
@@ -359,4 +359,17 @@ test('LINE 通報彙整：依目前判斷給維護者建議', async () => {
   assert.match(issue.body, /my-quiet-bakery-example\.com\.tw \| 0 \| 2 \| 0 \| 不在清單 \| 漏判/);
   assert.match(issue.body, /listed-scam-site\.top[^\n]*已在涉詐清單/);
   assert.match(issue.body, /post\.gov\.tw[^\n]*使用者認為官方網站是詐騙/);
+});
+
+test('LINE 機器人：查發放現況、沒有連結的普發詐騙、大量網址', async () => {
+  const all = textsOf(await send(textEvent('普發'), env()));
+  assert.match(all, /政府發錢現況/);
+  assert.match(all, /海端鄉/);
+  assert.match(textsOf(await send(textEvent('普發 海端鄉'), env())), /臺東縣海端鄉[\s\S]*haiduau\.gov\.tw/);
+  assert.match(textsOf(await send(textEvent('普發 高雄'), env())), /查不到/);
+  assert.match(textsOf(await send(textEvent('【普發現金】您的提款卡無法入帳，請至ATM依指示操作解除設定'), env())), /很可能是詐騙/);
+  const { capHosts, buildResult } = await import('../line-bot/src/analyze.js');
+  const many = `【財政部】普發現金登記 ${Array.from({ length: 60 }, (_, i) => `https://site${i}.example.com/a`).join(' ')} https://10000gov.vip/`;
+  assert.equal(buildResult(capHosts(many)).overall, 'danger', '假連結放在最後也要看到');
+  assert.ok((capHosts(many).match(/https:/g) || []).length <= 30);
 });

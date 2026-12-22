@@ -103,6 +103,22 @@ button.primary { background: var(--action); color: var(--action-ink); border-col
 .note { background: var(--amber-bg); border: 1px solid var(--amber); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
 .copied { font-size: 13px; color: var(--official); font-weight: 700; }
 
+/* 整則訊息的結論 */
+.banner { border-radius: 14px; padding: 14px 16px; font-weight: 700; font-size: 18px; line-height: 1.45; border: 2px solid var(--rule); background: var(--sheet); }
+.banner small { display: block; font-weight: 400; font-size: 14px; margin-top: 4px; }
+.banner.b-danger { border-color: var(--seal); background: var(--seal-bg); color: var(--seal); }
+.banner.b-caution { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); }
+.banner small { color: var(--ink); }
+/* 發放現況 */
+.payouts input { font: inherit; font-size: 16px; width: 100%; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
+.payouts input:focus-visible, summary:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.payouts details { border-top: 1px solid var(--rule); padding: 10px 0; }
+.payouts summary { cursor: pointer; font-weight: 700; }
+.payouts details p { margin: 6px 0 0; font-size: 15px; }
+.payouts a { color: var(--official); font-weight: 600; overflow-wrap: anywhere; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; border: 1px solid currentColor; border-radius: 6px; padding: 0 6px; margin-right: 4px; color: var(--ink-soft); }
+.tag.t-open { color: var(--official); } .tag.t-void { color: var(--seal); } .tag.t-notyet { color: var(--amber); }
+
 /* 辨識要點 */
 .tips h2 { font-family: var(--font-display); font-size: 20px; margin: 0; }
 .tips dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; }
@@ -124,18 +140,26 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
   <form class="panel" id="form">
     <div class="row" style="justify-content: space-between">
       <label class="cap" for="msg">貼上訊息</label>
-      <span class="example-tag" id="exampleTag">目前是範例訊息</span>
+      <span class="example-tag" id="exampleTag" hidden>這是範例訊息，不是你收到的</span>
     </div>
     <textarea id="msg" spellcheck="false" placeholder="長按這裡，選「貼上」"></textarea>
     <div class="row">
       <button type="submit" class="primary" id="go">檢查</button>
       <button type="button" id="clear">清除</button>
-      <button type="button" id="next">換一則範例</button>
+      <button type="button" id="next">看範例</button>
     </div>
     <p class="hint">全部在你的手機上判斷，訊息不會傳到任何地方，也不會開啟連結。從信件或網頁複製貼上時，按鈕或文字背後看不到的連結也會一起檢查。</p>
   </form>
 
   <section id="results" aria-live="polite"></section>
+
+  <section class="panel tips payouts" id="payouts">
+    <h2>政府真的有在發錢嗎？</h2>
+    <p class="hint">中央普發、各縣市與鄉鎮加碼的現況。收到「登記領錢」的訊息，先在這裡查那個地方。</p>
+    <input id="place" type="text" placeholder="輸入縣市或鄉鎮，例如 花蓮、海端鄉" aria-label="查詢縣市或鄉鎮">
+    <div id="payoutList"></div>
+    <p class="hint" id="payoutDate"></p>
+  </section>
 
   <section class="panel tips" id="installTips">
     <h2>不用複製貼上：從簡訊直接「分享」過來</h2>
@@ -169,13 +193,15 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
 </script>
 <script>
 (() => {
-  const { buildContext, assessMessage, OFFICIAL_SITES, issueUrl } = window.OUG;
-  const ctx = buildContext();
+  const { buildContext, assessMessage, OFFICIAL_SITES, issueUrl, lookupHandouts, setHandouts, validateHandouts, HANDOUTS, parseDomainList, sanitizeDomains, LEVEL_RANK } = window.OUG;
+  let ctx = buildContext();
+  let listed = 0; // 已載入的涉詐網域筆數；0＝還沒載入
   const REPORT_URL = 'https://fraudbuster.digiat.org.tw/accessibility/index';
   const EXAMPLES = [
     '【監理服務網】您有一筆交通違規罰鍰逾期未繳，請於今日內至 https://www.mvdis.gov.tw.pay-fine.top/login 繳納，逾期將吊扣駕照。',
     '[臺北市停車管理工程處] 您的車輛 ABC-1234 停車費尚未繳納，請盡速繳費以免產生滯納金 https://reurl.cc/x7Yz9q',
     '您的運動幣 500 元即將到期失效，請立即登入領取：sport-coin-tw.net/get',
+    '【財政部】普發現金1萬元 您尚未登記，逾期未領視同放棄，請立即登記 https://10000gov-tw.vip/apply',
     '【中華郵政】您的包裹因地址不完整無法投遞，請點擊 post-tw.cfd 更新資料並支付補運費 NT$32',
     '本期統一發票中獎號碼已公布，請到 https://www.einvoice.nat.gov.tw/ 查詢。',
   ];
@@ -245,16 +271,63 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
       imp && ['danger', 'caution'].includes(v.level)
         ? h('div', { class: 'official-box' }, [`看起來在冒充「${imp.name}」。`, imp.domain ? h('span', {}, ['真正的官方網址是 ', h('b', { text: imp.domain }), '。']) : imp.hint || ''])
         : null,
-      v.channels && v.channels.items.length && ['danger', 'caution', 'platform'].includes(v.level)
-        ? h('div', { class: 'channels-box' }, [
-          h('p', { class: 'cap', text: `${v.channels.topic}：請改用這些正確管道` }),
-          h('ul', {}, v.channels.items.map((it) => h('li', {}, it.url
-            ? [h('a', { href: it.url, target: '_blank', rel: 'noopener', text: it.name }), ' ', h('span', { class: 'mono', text: it.url.replace(/^https?:\/\//, '').replace(/\/$/, '') })]
-            : [it.name]))),
-        ])
-        : null,
+      v.channels && v.channels.items.length && ['danger', 'caution', 'platform'].includes(v.level) ? channelsBox(v.channels) : null,
+      v.level === 'unknown' ? h('p', { class: 'hint', style: 'grid-column:1/-1', text: '查不到不代表安全。要你填身分證、銀行帳號或付錢時，請先撥 165 確認。' }) : null,
       actions.length ? h('div', { class: 'actions' }, actions) : null,
     ]);
+  }
+
+  /** 整則訊息的結論。沒發現問題時不說「安全」：查不出來不等於是真的 */
+  function banner(r, items) {
+    const allOfficial = items.length && items.every((v) => ['official', 'gov'].includes(v.level));
+    const [cls, title, sub] = r.overall === 'danger' ? ['b-danger', '這則訊息很可能是詐騙', '不要點連結、不要回覆、不要打訊息裡的電話。']
+      : r.overall === 'caution' || r.overall === 'platform' ? ['b-caution', '這則訊息有可疑的地方，先不要照做', '請自己輸入官方網址，或撥 165 確認。']
+        : r.noUrl ? ['', '訊息裡沒有網址，沒辦法判斷真假', '要你轉帳、給驗證碼、加 LINE 或打電話的，請先撥 165 確認。']
+          : allOfficial ? ['', '連結是官方網站', '網址沒問題，但仍要確認訊息說的事：請從官網查，不要回電話給訊息裡的號碼。']
+            : ['', '沒有發現已知的詐騙特徵，但不代表是真的', '連結不在官方清單裡。要你付錢、填身分證或銀行帳號時，請先撥 165 確認。'];
+    return h('div', { class: `banner ${cls}`, id: 'banner' }, [title, h('small', { text: sub }), listed ? null : h('small', { text: '（165 涉詐網域清單還沒載入，這次只用網址特徵判斷）' })]);
+  }
+  function channelsBox(ch) {
+    return h('div', { class: 'channels-box' }, [
+      h('p', { class: 'cap', text: `${ch.topic}：請改用這些正確管道` }),
+      h('ul', {}, ch.items.map((it) => h('li', {}, it.url
+        ? [h('a', { href: it.url, target: '_blank', rel: 'noopener', text: it.name }), ' ', h('span', { class: 'mono', text: it.url.replace(/^https?:\/\//, '').replace(/\/$/, '') })]
+        : [it.name]))),
+    ]);
+  }
+
+  // ───── 發放現況 ─────
+  function renderPayouts() {
+    const { asOf, rows, note } = lookupHandouts($('place').value);
+    $('payoutList').replaceChildren(...(note ? [h('div', { class: 'note', text: note })] : []), ...rows.map((r) => h('details', {}, [
+      h('summary', {}, [h('span', { class: `tag t-${r.void ? 'void' : r.key}`, text: r.status }), r.title]),
+      h('p', { text: `${r.when}${r.confirmed ? '' : '（依新聞報導，未見官方公告原文）'}` }),
+      h('p', { text: r.how }),
+      h('p', {}, [h('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.site ? `官方網站 ${r.site}` : `${r.office}官網` }), r.source ? '　' : '',
+        r.source ? h('a', { href: r.source, target: '_blank', rel: 'noopener', text: '資料出處' }) : null]),
+    ])));
+    $('payoutDate').textContent = `資料日期 ${asOf.replace(/-/g, '/')}。沒列出來的地方不代表沒有發，請自己查公所電話問。政府不會用簡訊、LINE 傳登記連結。`;
+  }
+  $('place').addEventListener('input', renderPayouts);
+  renderPayouts();
+
+  /** 畫面出來之後，再從同一個網站載入涉詐網域清單和最新發放資料（只有完整網頁才有這兩個檔案） */
+  async function loadExtras() {
+    if (!/^https?:$/.test(location.protocol) || !document.querySelector('link[rel="manifest"]')) return;
+    try {
+      const v = validateHandouts(await (await fetch('handouts.json')).json(), HANDOUTS);
+      if (v.ok) { setHandouts(v.data); renderPayouts(); }
+    } catch { /* 沒有網路：用內建資料 */ }
+    try {
+      const res = await fetch('blocklist.txt');
+      const domains = res.ok ? parseDomainList(await res.text()) : [];
+      if (domains.length < 1000) return;
+      const { kept } = sanitizeDomains(domains, ctx);
+      ctx = buildContext({ blocklist: kept });
+      listed = kept.length;
+      showStat();
+      if ($('msg').value.trim() && $('results').childElementCount) run();
+    } catch { /* 沒有網路：下次再試，畫面上會註明清單沒載入 */ }
   }
 
   function run() {
@@ -262,9 +335,12 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
     const out = $('results');
     if (!text.trim()) { out.replaceChildren(); return; }
     const r = assessMessage(text, ctx);
-    const nodes = r.items.map(card);
-    if (r.noUrl) nodes.push(h('div', { class: 'note', text: '訊息裡找不到網址。如果它要你加 LINE、打電話或轉帳，也請先撥 165 確認。' }));
+    // 最危險的排最前面：詐騙簡訊常先放幾個官方連結，把假的藏在後面
+    const items = [...r.items].sort((a, b) => (LEVEL_RANK[b.level] || 0) - (LEVEL_RANK[a.level] || 0) || (b.score || 0) - (a.score || 0));
+    const nodes = [banner(r, items)];
     for (const n of r.messageNotes) nodes.push(h('div', { class: 'note', text: n }));
+    nodes.push(...items.map(card));
+    if (r.handout && !items.some((v) => ['danger', 'caution', 'platform'].includes(v.level))) nodes.push(channelsBox(r.handout));
     out.replaceChildren(...nodes);
   }
 
@@ -274,7 +350,10 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
     run();
   }
 
-  $('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  function runAndShow() { run(); if ($('banner')) $('results').scrollIntoView({ block: 'start' }); }
+  $('form').addEventListener('submit', (e) => { e.preventDefault(); runAndShow(); });
+  // 貼上之後自動檢查（按鈕字太小、忘了按的人也看得到結果）
+  $('msg').addEventListener('paste', () => { setTimeout(() => { if ($('msg').value.trim()) runAndShow(); }, 0); });
   // 從信件或網頁複製的內容，按鈕或文字背後常藏著真正的連結（畫面上看不到網址）。
   // 貼上時把這些隱藏連結一起列出來檢查。
   $('msg').addEventListener('paste', (e) => {
@@ -292,9 +371,10 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
     run();
   });
 
-  $('msg').addEventListener('input', () => { $('exampleTag').hidden = true; });
+  // 改了內容，上一次的結果就不算數了
+  $('msg').addEventListener('input', () => { $('exampleTag').hidden = true; $('results').replaceChildren(); });
   $('clear').addEventListener('click', () => { $('msg').value = ''; $('exampleTag').hidden = true; $('results').replaceChildren(); $('msg').focus(); });
-  $('next').addEventListener('click', () => { exampleIndex++; loadExample(exampleIndex); });
+  $('next').addEventListener('click', () => { loadExample(exampleIndex++); $('next').textContent = '換一則範例'; });
   // 從其他 App 帶入訊息，直接檢查。訊息不能送到伺服器，來源有三種：
   //   1. Android「分享」：sw.js 在手機上收下訊息並暫存，再開啟 #shared；這裡讀完立刻刪除
   //   2. 其他程式用 #text=訊息 帶入（# 後面的內容，瀏覽器不會送到伺服器）
@@ -338,7 +418,10 @@ footer { font-size: 13px; color: var(--ink-soft); display: flex; flex-direction:
   if ('serviceWorker' in navigator && window.isSecureContext && /^https?:$/.test(location.protocol) && document.querySelector('link[rel="manifest"]')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  $('stat').textContent = `官方網站清單：${OFFICIAL_SITES.length} 個機構、${OFFICIAL_SITES.reduce((n, s) => n + s.domains.length, 0)} 個網域。`;
-  incomingText().then((text) => { if (text) showIncoming(text); else if (!$('msg').value) loadExample(0); });
+  function showStat() {
+    $('stat').textContent = `官方網站清單：${OFFICIAL_SITES.length} 個機構、${OFFICIAL_SITES.reduce((n, s) => n + s.domains.length, 0)} 個網域。${listed ? `165 涉詐網域：${listed.toLocaleString()} 個。` : '165 涉詐網域清單：尚未載入。'}`;
+  }
+  showStat();
+  incomingText().then((text) => { if (text) showIncoming(text); loadExtras(); });
 })();
 </script>

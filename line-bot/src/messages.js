@@ -144,11 +144,13 @@ export function resultMessages(r, { botUrl = '' } = {}) {
     out.push({ type: 'flex', altText: altTextFor(r), contents: bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles } });
   }
   if (r.notes.length) {
-    const head = r.items.length ? '這則訊息還有這些警訊：' : '訊息裡沒有網址，但有詐騙常見的話術：';
+    const head = r.items.length ? '這則訊息還有這些警訊：' : r.severe ? '⚠ 這則訊息很可能是詐騙：' : '訊息裡沒有網址，但有詐騙常見的話術：';
     out.push({ type: 'text', text: clip(`${head}\n${r.notes.slice(0, 5).map((n) => `・${n}`).join('\n')}\n\n不確定的話，請先撥 165 反詐騙專線確認。`, 2000) });
   } else if (r.noUrl && !r.qr) {
-    out.push({ type: 'text', text: '這則訊息裡沒有找到網址，也沒有常見的詐騙話術。\n\n不過只要對方要你轉帳、提供驗證碼、或加 LINE 私下聯絡，都請先撥 165 確認。\n\n想檢查網址，可以把整則訊息（含連結）轉傳或貼給我。' });
+    out.push({ type: 'text', text: '這則訊息裡沒有網址，我沒辦法判斷真假。\n\n只要對方要你轉帳、提供驗證碼、打電話或加 LINE，都請先撥 165 確認。\n\n想檢查網址，可以把整則訊息（含連結）轉傳或貼給我。' });
   }
+  // 提到政府發錢，但連結沒有問題或沒有連結：附上正確管道
+  if (r.handout && !r.items.some((v) => WARN.has(v.level))) out.push({ type: 'text', text: clip(`${r.handout.topic}的正確管道：\n${r.handout.items.map((it) => `・${it.name}${it.url ? ` ${it.url}` : ''}`).join('\n')}`, 2000) });
   if (!out.length) out.push({ type: 'text', text: '檢查完成，沒有發現問題。' });
   return withQuickReply(out.slice(0, 5));
 }
@@ -165,6 +167,7 @@ export function groupWarning(r, { quoteToken, botUrl = '' } = {}) {
   } else if (r.notes.length) {
     lines.push(r.notes[0]);
   }
+  if (!v && r.severe) lines[0] = '⚠ 官網守門員提醒：這則訊息很可能是詐騙，請不要照著做，也不要回電話。';
   lines.push('有疑問請撥 165。');
   const msgs = [{ type: 'text', text: clip(lines.join('\n'), 1000), ...(quoteToken ? { quoteToken } : {}) }];
   if (v && WARN.has(v.level)) msgs.push({ type: 'flex', altText: altTextFor({ items: [v] }), contents: verdictBubble(v, { botUrl }) });
@@ -207,6 +210,20 @@ export function reportReceived(kind, v, { stored, duplicate }) {
   ]);
 }
 
+// ───────── 政府發錢的發放現況 ─────────
+/** lookup 是 lookupHandouts() 的結果 */
+export function handoutMessages(lookup) {
+  const lines = ['【政府發錢現況】'];
+  if (lookup.note) lines.push(lookup.note);
+  for (const r of lookup.rows.slice(0, 14)) {
+    lines.push('', `■ ${r.title}：${r.status}`, `${r.when}${r.confirmed ? '' : '（依新聞報導）'}`);
+    if (lookup.query) lines.push(r.how, r.site ? `官方網站：https://${r.site}/` : `官網：${r.url}`);
+  }
+  if (!lookup.query) lines.push('', '想看某個地方的領法，傳「普發 花蓮」「普發 海端鄉」這樣的文字給我。');
+  lines.push('', `資料日期 ${lookup.asOf.replace(/-/g, '/')}。沒列出來的地方不代表沒有發，請打公所電話問。`, '政府不會用簡訊、LINE 傳登記連結，也不會要你操作 ATM 或付手續費。');
+  return withQuickReply([{ type: 'text', text: clip(lines.join('\n'), 4500) }]);
+}
+
 // ───────── 說明文字 ─────────
 
 export function helpMessages({ botUrl = '', imageQr = false } = {}) {
@@ -218,6 +235,8 @@ export function helpMessages({ botUrl = '', imageQr = false } = {}) {
     '2. LINE 訊息：長按訊息 →「分享」→ 選「官網守門員」。',
     '3. 只有網址也可以，直接貼給我。',
     imageQr ? '4. QR Code：截圖傳給我，我會解開 QR Code 檢查。' : '4. 我讀不到圖片裡的文字，截圖請改成複製文字貼給我。',
+    '',
+    '【查發放現況】傳「普發」看哪裡真的在發錢，傳「普發 花蓮」查某個地方。',
     '',
     '【保護家人】把我加進家族群組，有人貼出詐騙連結時我會自動提醒。',
     '',
@@ -328,6 +347,7 @@ const qr = (action) => ({ type: 'action', action: { ...action, label: clip(actio
 export function quickReply() {
   return { items: [
     qr({ type: 'message', label: '怎麼轉傳訊息給我', text: '說明' }),
+    qr({ type: 'message', label: '哪裡真的在發錢', text: '普發' }),
     qr({ type: 'postback', label: '怎麼通報詐騙', data: 'a=howrep', displayText: '怎麼通報詐騙？' }),
     qr({ type: 'uri', label: '撥打 165', uri: 'tel:165' }),
     qr({ type: 'postback', label: '保護家人群組', data: 'a=group', displayText: '怎麼保護家人群組？' }),

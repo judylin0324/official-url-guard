@@ -11,121 +11,40 @@
     } catch { resolve(null); }
   });
 
-  // ───────── 欄位辨識 ─────────
-  const RE = {
-    card: /(card.?(num|no)|cc.?num|cardnumber|credit.?card|debit.?card|信用卡|卡號|簽帳金融卡)/i,
-    cardExclude: /(會員|悠遊|一卡通|集點|卡號末|後四碼|後4碼)/,
-    cvv: /(\bcvv2?\b|\bcvc2?\b|\bcvn\b|\bcsc\b|security.?code|安全碼|檢查碼|末三碼|背面.{0,4}三碼)/i,
-    expiry: /(\bexp(iry|iration|ire)?\b|exp[_-]?(date|month|year|mm|yy)|mm\s*\/\s*yy|有效(期限|日期|年月|月年)|到期(日|年月))/i,
-    otp: /(\botp\b|one.?time|驗證碼|簡訊碼|動態密碼|認證碼|簡訊密碼)/i,
-    otpExclude: /(圖形|captcha|圖片|驗證圖)/i,
-    idNumber: /(身分證|身份證|national.?id|統一證號|居留證)/i,
-    bankAccount: /(銀行帳號|帳戶號碼|存款帳號|匯款帳號|網銀|網路銀行|使用者代號|bank.?account|account.?(number|no))/i,
-    // 提款卡、晶片金融卡密碼：任何網站都不會要你在網頁上輸入
-    pin: /(提款卡密碼|金融卡密碼|晶片(金融)?卡密碼|ATM\s*密碼|卡片密碼|\bATM\s*PIN\b|\bPIN\s*(code|碼)|暗証番号)/i,
-  };
-  const SKIP_TYPES = new Set(['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'reset', 'file', 'range', 'color']);
+  // ───────── 欄位辨識（src/content/page-fields.js，和內嵌框架共用）─────────
+  const { RE, isVisible, describe, isCardField, detectFields, newTyped, noteTyped, claimAction } = globalThis.OUG_fields;
+  const typed = newTyped();
 
-  function isVisible(el) {
-    return el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0;
-  }
-
-  function describe(el) {
-    const parts = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), el.getAttribute('autocomplete'), el.title];
-    if (el.labels) for (const l of el.labels) parts.push(l.innerText);
-    const p = el.parentElement;
-    if (p) {
-      const t = p.innerText;
-      if (t && t.length < 80) parts.push(t);
-    }
-    const prev = el.previousElementSibling;
-    if (prev && prev.innerText && prev.innerText.length < 40) parts.push(prev.innerText);
-    return parts.filter(Boolean).join(' ');
-  }
-
-  /** 收集所有可見輸入框，包含 open shadow DOM 與同網域 iframe 裡的 */
-  function allInputs() {
-    const out = [];
-    const visit = (root, depth) => {
-      if (!root || depth > 3 || out.length >= 200) return;
-      for (const el of root.querySelectorAll('input, select')) {
-        if (!SKIP_TYPES.has((el.type || '').toLowerCase()) && isVisible(el)) out.push(el);
-        if (out.length >= 200) return;
-      }
-      for (const host of root.querySelectorAll('*')) {
-        if (host.shadowRoot) visit(host.shadowRoot, depth + 1);
-      }
-      for (const frame of root.querySelectorAll('iframe')) {
-        try { if (frame.contentDocument) visit(frame.contentDocument, depth + 1); } catch { /* 不同網域的 iframe 讀不到 */ }
-      }
-    };
-    visit(document, 0);
-    return out;
-  }
-
-  function detectFields() {
-    const f = { card: false, cvv: false, expiry: false, password: false, otp: false, idNumber: false, bankAccount: false, pin: false };
-    let shortRun = 0;
-    for (const el of allInputs()) {
-      const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
-      const info = describe(el);
-      if (ac === 'cc-number' || (RE.card.test(info) && !RE.cardExclude.test(info))) f.card = true;
-      if (ac === 'cc-csc' || RE.cvv.test(info)) f.cvv = true;
-      if (ac.startsWith('cc-exp') || RE.expiry.test(info)) f.expiry = true;
-      if ((el.type || '').toLowerCase() === 'password') f.password = true;
-      if (ac === 'one-time-code' || (RE.otp.test(info) && !RE.otpExclude.test(info))) f.otp = true;
-      if (RE.idNumber.test(info)) f.idNumber = true;
-      if (RE.bankAccount.test(info)) f.bankAccount = true;
-      if (RE.pin.test(info)) f.pin = true;
-      if (/^[0x•*\d]{4}[\s-][0x•*\d]{4}[\s-][0x•*\d]{4}/i.test(el.placeholder || '')) f.card = true;
-      // 拆成四格、每格四碼的卡號輸入框
-      shortRun = el.maxLength === 4 ? shortRun + 1 : 0;
-      if (shortRun >= 4) f.card = true;
-    }
-    return f;
-  }
-
-  // ───────── 打字當下的判斷（只算出是非值，輸入內容不會離開這個頁面）─────────
-  function luhnValid(digits) {
-    let sum = 0, dbl = false;
-    for (let i = digits.length - 1; i >= 0; i--) {
-      let d = digits.charCodeAt(i) - 48;
-      if (dbl) { d *= 2; if (d > 9) d -= 9; }
-      sum += d;
-      dbl = !dbl;
-    }
-    return sum % 10 === 0;
-  }
-  function looksLikeCard(value) {
-    const d = String(value || '').replace(/[\s-]/g, '');
-    return /^\d{13,19}$/.test(d) && /^[2-6]/.test(d) && !/^(\d)\1+$/.test(d) && luhnValid(d);
-  }
-  const ID_LETTER = 'ABCDEFGHJKLMNPQRSTUVXYWZIO'; // 依序代表 10～35
-  function looksLikeTwId(value) {
-    const v = String(value || '').trim().toUpperCase();
-    if (!/^[A-Z][12890]\d{8}$/.test(v)) return false;
-    const n = ID_LETTER.indexOf(v[0]) + 10;
-    let sum = Math.floor(n / 10) + (n % 10) * 9;
-    for (let i = 1; i <= 8; i++) sum += Number(v[i]) * (9 - i);
-    sum += Number(v[9]);
-    return sum % 10 === 0;
-  }
-  const typed = { card: false, idNumber: false, otp: false };
+  // src/content/early.js 在網頁程式之前就先掛好監聽，網頁沒辦法把這些事件吃掉
+  const early = globalThis.OUG_early || { on: (type, fn) => window.addEventListener(type, (e) => (type === 'message' ? e.source === window && e.data && e.data.__oug && fn(e.data) : fn(e)), true) };
 
   // ───────── 連結、表單、程式碼線索 ─────────
   function collectLinks() {
-    const out = { apk: false, chat: 0, lineIds: [] };
+    const out = { apk: false, chat: 0, lineIds: [], chatText: '' };
     const ids = new Set();
+    // 加 LINE 的按鈕寫了什麼（「加 LINE 登記領取」和一般的「加入好友」不同）
+    const note = (e) => {
+      if (out.chatText.length > 400) return;
+      const own = String(e.innerText || (e.querySelector && e.querySelector('img[alt]') || {}).alt || '').trim().slice(0, 60);
+      const near = e.parentElement ? String(e.parentElement.innerText || '').trim() : '';
+      out.chatText += ` ${own}${near.length <= 80 ? ` ${near}` : ''}`;
+    };
     for (const a of [...document.querySelectorAll('a[href]')].slice(0, 1500)) {
       const href = a.getAttribute('href') || '';
       if (/\.apk(\?|#|$)/i.test(href) || /^itms-services:/i.test(href)) out.apk = true;
       let u;
       try { u = new URL(a.href); } catch { continue; }
       const h = u.hostname.replace(/^www\./, '');
-      if ((h === 'line.me' && /^\/(R\/)?ti\/(p|g|g2)\//i.test(u.pathname)) || h === 'lin.ee' || h === 'liff.line.me' || h === 't.me') out.chat++;
+      if ((h === 'line.me' && /^\/(R\/)?ti\/(p|g|g2)\//i.test(u.pathname)) || h === 'lin.ee' || h === 'liff.line.me' || h === 't.me') { out.chat++; note(a); }
       const m = h === 'line.me' && u.pathname.match(/^\/(?:R\/)?ti\/p\/([^/?#]+)/i);
       // 格式錯誤的編碼（%zz）只略過這一個，不能讓詐騙網頁用一個壞連結中斷整頁檢查
       if (m) { try { ids.add(decodeURIComponent(m[1])); } catch { /* 略過 */ } }
+    }
+    // 按鈕用程式跳到 LINE 的也算（<button onclick="location.href='https://lin.ee/…'">）
+    for (const e of [...document.querySelectorAll('[onclick], [data-href], [data-url], [data-link]')].slice(0, 300)) {
+      const code = ['onclick', 'data-href', 'data-url', 'data-link'].map((k) => e.getAttribute(k) || '').join(' ');
+      if (/\/\/(?:lin\.ee|liff\.line\.me|t\.me|line\.me\/(?:R\/)?ti\/)/i.test(code)) { out.chat++; note(e); }
+      if (/\.apk(\?|#|'|"|$)/i.test(code)) out.apk = true;
     }
     // 文字裡的「LINE ID：xxx」「賴：@xxx」
     const text = (document.body && document.body.innerText) ? document.body.innerText.slice(0, 20000) : '';
@@ -338,7 +257,7 @@
       if (a.querySelector('input[type="password"], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]')) return true;
       for (const inp of [...a.querySelectorAll('input')].slice(0, 12)) {
         const info = describe(inp);
-        if ((RE.card.test(info) && !RE.cardExclude.test(info)) || RE.otp.test(info) || RE.pin.test(info)) return true;
+        if (isCardField(info) || RE.otp.test(info) || RE.pin.test(info)) return true;
       }
     }
     return false;
@@ -413,9 +332,8 @@
   // page-behavior.js（網頁環境）回報的網頁行為：資料流向、剪貼簿、困住使用者、反除錯
   let behavior = null;
   let behaviorTimer = null;
-  window.addEventListener('message', (e) => {
-    const d = e.data;
-    if (e.source !== window || !d || d.__oug !== 'behavior' || !d.state || typeof d.state !== 'object') return;
+  early.on('message', (d) => {
+    if (d.__oug !== 'behavior' || !d.state || typeof d.state !== 'object') return;
     const s = d.state;
     behavior = {
       flow: Array.isArray(s.flow) ? s.flow.slice(0, 40).filter((x) => x && typeof x.host === 'string').map((x) => ({ host: x.host.slice(0, 253), via: String(x.via || '').slice(0, 12), macros: x.macros === true })) : [],
@@ -437,12 +355,15 @@
       const hint = `${img.className} ${img.id} ${img.getAttribute('src') || ''}`;
       if (img.alt && (/logo/i.test(hint) || img.closest('header'))) identity.push(img.alt);
     });
+    // 下拉選單的選項（「700 中華郵政」「022 國稅局」）不是頁面在自稱誰，拿掉再判斷
+    let bodyText = text(document.body, 12000);
+    for (const s of [...document.querySelectorAll('select')].slice(0, 30)) if (s.innerText) bodyText = bodyText.replace(s.innerText, ' ');
     return {
       url: location.href,
       title: document.title || '',
       siteName: (document.querySelector('meta[property="og:site_name"]') || {}).content || '',
       identityText: identity.join(' \n '),
-      bodyText: text(document.body, 8000),
+      bodyText: bodyText.slice(0, 8000),
       fields: detectFields(),
       typed: { ...typed },
       links: collectLinks(),
@@ -457,6 +378,8 @@
       ai: aiResult,
       behavior,
       visual: collectVisual(),
+      claimAction: claimAction(),
+      viewport: { w: window.innerWidth, h: window.innerHeight },
     };
   }
 
@@ -515,8 +438,9 @@
   function ui() {
     if (root) return root;
     const host = document.createElement('official-url-guard');
-    host.style.cssText = 'all: initial; position: fixed; z-index: 2147483647;';
-    (document.body || document.documentElement).appendChild(host);
+    // 用 !important 鎖住樣式，網頁的 CSS 不能把警告藏起來；放在 <html> 底下，網頁重畫 <body> 時不會一起被清掉
+    host.style.cssText = 'all: initial !important; position: fixed !important; z-index: 2147483647 !important;';
+    document.documentElement.appendChild(host);
     root = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = STYLE;
@@ -539,13 +463,15 @@
   /** 一鍵通報：先把警告畫面藏起來截一張網頁的圖當證據，再開啟通報網站 */
   async function report(v, url = location.href) {
     const host = root && root.host;
-    if (host) host.style.visibility = 'hidden';
+    reporting = true; // 自己藏的，不要當成被網頁竄改
+    if (host) host.style.setProperty('visibility', 'hidden', 'important');
     await frame();
     let res;
     try {
       res = await send({ type: 'prepareReport', url, title: document.title, capture: true });
     } finally {
-      if (host) host.style.visibility = '';
+      if (host) host.style.removeProperty('visibility');
+      reporting = false;
     }
     if (res && res.text) {
       try { await navigator.clipboard.writeText(res.text); } catch { /* 有些網站禁止剪貼簿 */ }
@@ -589,6 +515,31 @@
     return el('span', { text: `${date}（${r.days >= 365 ? Math.floor(r.days / 365) + ' 年多' : r.days + ' 天'}）` });
   }
 
+  let reporting = false;
+  /**
+   * 盯著全頁警告：詐騙網頁可能刪掉它、縮小它，或用 <dialog> 蓋在它上面。
+   * 發現看不到了，就改由背景把整個分頁換成擴充功能自己的警告頁，那一頁網頁碰不到。
+   */
+  function watchOverlay(overlay) {
+    const host = root.host;
+    const home = overlay.parentNode;
+    let bad = 0;
+    const intact = () => {
+      if (!host.isConnected) return false;
+      const cs = getComputedStyle(host);
+      if (cs.display === 'none' || cs.visibility !== 'visible' || Number(cs.opacity) < 0.95 || cs.pointerEvents === 'none') return false;
+      if ([cs.clipPath, cs.transform, cs.filter, cs.scale, cs.maskImage].some((x) => x && x !== 'none')) return false;
+      const w = window.innerWidth, h = window.innerHeight;
+      return [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]].every(([x, y]) => document.elementFromPoint(w * x, h * y) === host);
+    };
+    const timer = setInterval(() => {
+      if (overlay.parentNode !== home) { clearInterval(timer); return; } // 使用者自己關掉的
+      if (reporting || document.hidden || !window.innerWidth || !window.innerHeight) return;
+      bad = intact() ? 0 : bad + 1;
+      if (bad >= 2) { clearInterval(timer); send({ type: 'overlayTampered' }); }
+    }, 250);
+  }
+
   let overlayShown = false;
   function showOverlay(v) {
     if (overlayShown) return;
@@ -626,9 +577,9 @@
             el('button', { class: 'report', 'data-oug': 'report', text: '一鍵通報詐騙網站', on: { click: () => report(v) } }),
           ]),
           el('div', { class: 'minor' }, [
-            el('button', {
+            v.shared || v.level === 'platform' || (v.match && v.level !== 'trusted') ? null : el('button', {
               class: 'link', text: '這是我確認過的官方網站（加入信任）',
-              on: { click: async () => { await send({ type: 'trustDomain', domain: v.registrable }); overlay.remove(); } },
+              on: { click: async () => { await send({ type: 'trustDomain', domain: v.registrable, url: location.href }); overlay.remove(); } },
             }),
             el('button', {
               class: 'link', text: '這是正常網站？回報誤判',
@@ -647,6 +598,7 @@
     // 把焦點從網頁的輸入框移開，避免繼續打字
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     overlay.querySelector('button.primary').focus();
+    watchOverlay(overlay);
   }
 
   let barShown = false;
@@ -706,15 +658,25 @@
   let submitOk = false; // 使用者這次瀏覽已確認過這個網站
   let guardOpen = false;
   let bypass = false;
-  const SUBMIT_WORDS = /送出|確認|確定|下一步|付款|繳費|繳納|支付|結帳|提交|立即|驗證|領取|申請|完成|submit|pay|confirm|next|continue|verify|send|proceed|checkout|次へ|支払|送信/i;
+  const SUBMIT_WORDS = /送出|確認|確定|下一步|付款|繳費|繳納|支付|結帳|提交|立即|驗證|領取|申請|申領|登記|登錄|登入|補登|入帳|查詢|開始|下一頁|儲存|報名|完成|submit|pay|confirm|next|continue|verify|send|proceed|checkout|次へ|支払|送信/i;
 
   function guardKind() {
     if (!deepCheck || submitOk || !lastVerdict || bypass) return null;
+    // 剛填完就按送出：先把還沒看的欄位看完
+    for (const t of typedEls) noteTyped(t, typed, lastFields);
     if (['official', 'gov', 'trusted', 'skip', 'invalid'].includes(lastVerdict.level)) return null;
     if (typed.card) return 'card';
-    if (typed.otp && ['caution', 'danger', 'platform'].includes(lastVerdict.level)) return 'otp';
+    const doubtful = ['caution', 'danger', 'platform'].includes(lastVerdict.level);
+    if (typed.otp && doubtful) return 'otp';
+    // 身分證、健保卡號、入帳帳號：政府發錢的假登記頁要的就是這幾樣
+    const personal = ['idNumber', 'nhiCard', 'payoutAccount'].filter((k) => typed[k]).length;
+    const handout = Boolean(lastVerdict.page && lastVerdict.page.handout);
+    if (personal && (doubtful || handout)) return 'identity';
+    // 診所掛號會同時要身分證和健保卡號：有「入帳帳號」再加上身分資料才問；.com.tw／.org.tw 要公司、機構才能申請，不打擾
+    if (typed.payoutAccount && personal >= 2 && !/\.(com|org|net)\.tw$/.test(lastVerdict.registrable || '')) return 'identity';
     return null;
   }
+  const personalNames = () => [typed.idNumber && '身分證字號', typed.nhiCard && '健保卡號', typed.payoutAccount && '銀行帳號'].filter(Boolean).join('、');
 
   function submitTarget(t) {
     if (!(t instanceof Element)) return null;
@@ -731,7 +693,7 @@
     guardOpen = true;
     const v = lastVerdict;
     const r = ui();
-    const what = kind === 'otp' ? '簡訊驗證碼' : '信用卡卡號';
+    const what = kind === 'otp' ? '簡訊驗證碼' : kind === 'identity' ? personalNames() : '信用卡卡號';
     const bad = v.level === 'danger' || v.level === 'caution';
     const status = v.level === 'danger' ? '高度疑似詐騙' : v.level === 'caution' ? '有可疑特徵' : v.level === 'platform' ? '任何人都能建立的頁面' : '不在官方網站清單中';
     const imp = v.impersonating;
@@ -740,7 +702,7 @@
       el('div', { class: 'card' }, [
         el('div', { class: 'head ' + (v.level === 'danger' ? '' : bad ? 'amber' : 'dark') }, [
           el('h1', { text: `送出${what}前，請再確認一次網址` }),
-          el('p', { text: '假的繳費網頁可以做得跟真的一模一樣，只有網址騙不了人。' }),
+          el('p', { text: kind === 'identity' ? '假的登記網頁可以做得跟真的一模一樣，只有網址騙不了人。' : '假的繳費網頁可以做得跟真的一模一樣，只有網址騙不了人。' }),
         ]),
         el('div', { class: 'body' }, [
           el('p', { class: 'ask' }, ['你正要把', what, '送給 ', el('b', { text: v.registrable || v.displayHost }), '。']),
@@ -756,7 +718,9 @@
           ]),
           el('ul', {}, [
             el('li', { text: '這個網址是你自己輸入、或從官方 App 進來的嗎？如果是點簡訊、Email、LINE 裡的連結，請不要送出。' }),
-            el('li', { text: '停車費、罰單、通行費、補運費、退稅、補助，都不會用簡訊連結叫你刷卡或輸入驗證碼。' }),
+            el('li', { text: kind === 'identity'
+              ? '普發現金、縣市加碼的登記網站，網址一定是 .gov.tw 結尾（臺北市是 .gov.taipei）。政府不會用簡訊、Email、LINE 給你登記連結。'
+              : '停車費、罰單、通行費、補運費、退稅、補助，都不會用簡訊連結叫你刷卡或輸入驗證碼。' }),
             ...(v.reasons || []).filter((x) => x.weight > 0).slice(0, 2).map((x) => el('li', { text: x.text })),
           ]),
           channelsBlock(v.page && v.page.channels),
@@ -783,7 +747,7 @@
     return e.composedPath().some((n) => n && n.tagName && /^OFFICIAL-URL-GUARD/.test(n.tagName));
   }
 
-  window.addEventListener('click', (e) => {
+  early.on('click', (e) => {
     const kind = guardKind();
     if (!kind || fromOurUi(e)) return;
     const target = submitTarget(e.composedPath()[0]);
@@ -794,9 +758,9 @@
       bypass = true;
       try { target.click(); } finally { bypass = false; }
     });
-  }, true);
+  });
 
-  window.addEventListener('submit', (e) => {
+  early.on('submit', (e) => {
     const kind = guardKind();
     const form = e.target;
     if (!kind || !(form instanceof HTMLFormElement)) return;
@@ -812,12 +776,11 @@
         HTMLFormElement.prototype.submit.call(form);
       } finally { bypass = false; }
     });
-  }, true);
+  });
 
   // page-watch.js（網頁環境）回報：剛輸入的卡號被傳出去了
-  window.addEventListener('message', (e) => {
-    const d = e.data;
-    if (e.source !== window || !d || d.__oug !== 'exfil' || typeof d.host !== 'string') return;
+  early.on('message', (d) => {
+    if (d.__oug !== 'exfil' || typeof d.host !== 'string') return;
     const next = { host: d.host.slice(0, 253), kind: d.kind === 'otp' ? 'otp' : 'card', beforeSubmit: d.beforeSubmit === true };
     // 保留最嚴重的一筆：送出前外傳 > 外傳到別的網站
     if (exfilLive && exfilLive.beforeSubmit && !next.beforeSubmit) return;
@@ -831,7 +794,10 @@
   let checking = false, pending = false, checks = 0, lastKey = '';
   const MAX_CHECKS = 25;
   const startedAt = Date.now();
+  // 文字和連結也算進去：很多詐騙頁先顯示「載入中」，之後才放上轉帳帳號或 APK。數字拿掉，倒數計時不算變動
+  const pageKey = () => `${document.title}|${Math.round(((document.body && document.body.innerText) || '').replace(/[\d\s:：]/g, '').length / 20)}|${document.querySelectorAll('a[href]').length}`;
   const keyOf = (fields) => JSON.stringify([fields, typed]);
+  let lastPage = '', lastFields = null, textChecks = 0;
 
   async function check() {
     if (!deepCheck || overlayShown || checks >= MAX_CHECKS) return;
@@ -840,6 +806,8 @@
     try {
       const signals = collectSignals();
       lastKey = keyOf(signals.fields);
+      lastPage = pageKey();
+      lastFields = signals.fields;
       const res = await send({ type: 'pageCheck', signals });
       checks++;
       if (!res || !res.verdict) return;
@@ -867,16 +835,23 @@
 
   // 網頁內容變動時（例如按下「繳費」後才出現信用卡欄位）重新檢查。
   // 欄位只在前 2 分鐘自動監看，之後改由「點進輸入框」「打字」觸發；可疑連結監看 10 分鐘。避免拖慢網頁。
-  let moTimer = null;
+  let moTimer = null, moFirst = 0;
   const mo = new MutationObserver(() => {
+    // 網頁一直在動（倒數計時、跑馬燈）也最多等 3 秒，不然永遠輪不到檢查
+    if (!moFirst) moFirst = Date.now();
     clearTimeout(moTimer);
     moTimer = setTimeout(() => {
+      moFirst = 0;
       const elapsed = Date.now() - startedAt;
       if (elapsed > 600000) { mo.disconnect(); return; }
-      if (deepCheck && !overlayShown && elapsed < 120000 && keyOf(detectFields()) !== lastKey) check();
+      if (deepCheck && !overlayShown && elapsed < 120000) {
+        if (keyOf(detectFields()) !== lastKey) check();
+        // 只有文字變動的，最多重查 8 次，留額度給欄位變動
+        else if (textChecks < 8 && pageKey() !== lastPage) { textChecks++; check(); }
+      }
       if (deepCheck && !overlayShown && elapsed < 120000) scanQr();
       if (settings.markLinks) { scanLinks(); scanHidden(); }
-    }, 1200);
+    }, Math.max(0, Math.min(1200, 3000 - (Date.now() - moFirst))));
   });
 
   // 正要在輸入框打字時，再確認一次
@@ -886,20 +861,27 @@
   }, true);
 
   // 打字時：內容通過信用卡號或身分證字號的檢查碼，就算欄位沒有標示也立刻重新判斷
+  // （警告畫面出現後也繼續記，網頁萬一藏掉警告，送出前那一關還在）
   let typeTimer = null;
-  document.addEventListener('input', (e) => {
-    const t = e.target;
-    if (!deepCheck || overlayShown || !(t instanceof HTMLInputElement) || t.type === 'password') return;
+  const typedEls = new Set();
+  function noteAllTyped() {
     clearTimeout(typeTimer);
-    typeTimer = setTimeout(() => {
-      let changed = false;
-      if (!typed.card && looksLikeCard(t.value)) { typed.card = true; changed = true; }
-      if (!typed.idNumber && looksLikeTwId(t.value)) { typed.idNumber = true; changed = true; }
-      if (!typed.otp && /^\d{4,8}$/.test(String(t.value || '').trim())
-          && ((t.getAttribute('autocomplete') || '') === 'one-time-code' || (RE.otp.test(describe(t)) && !RE.otpExclude.test(describe(t))))) typed.otp = true;
-      if (changed) check();
-    }, 250);
-  }, true);
+    const changed = [...typedEls].map((t) => noteTyped(t, typed, lastFields)).some(Boolean);
+    typedEls.clear();
+    if (changed) check();
+  }
+  early.on('input', (e) => {
+    const t = e.composedPath()[0];
+    if (!deepCheck || !(t instanceof HTMLInputElement) || t.type === 'password') return;
+    typedEls.add(t); // 自動填入會一次改很多欄，每一欄都要看，不能只看最後一欄
+    clearTimeout(typeTimer);
+    typeTimer = setTimeout(noteAllTyped, 250);
+  });
+
+  // 內嵌框架（frame.js）裡的欄位有變動時，背景會請主頁面重新判斷
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === 'recheck' && deepCheck && !overlayShown) { checks = Math.min(checks, MAX_CHECKS - 1); check(); }
+  });
 
   // ───────── 可疑連結標示 ─────────
   const seen = new WeakSet();
@@ -972,9 +954,8 @@
   // 網頁程式執行時解出或取得的網址（src/page-links.js 在網頁環境裡觀察，只回報網域）
   const revealQueue = new Map(); // 網域 → 來源（code／data）
   let revealTimer = null;
-  window.addEventListener('message', (e) => {
-    const d = e.data;
-    if (e.source !== window || !d || d.__oug !== 'reveal' || !Array.isArray(d.items) || !deepCheck) return;
+  early.on('message', (d) => {
+    if (d.__oug !== 'reveal' || !Array.isArray(d.items) || !deepCheck) return;
     for (const it of d.items.slice(0, 100)) {
       if (!it || typeof it.host !== 'string' || it.host.length > 255 || hiddenWarned.has(it.host)) continue;
       if (revealQueue.get(it.host) !== 'code') revealQueue.set(it.host, it.src === 'code' ? 'code' : 'data');
