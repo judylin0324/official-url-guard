@@ -136,7 +136,8 @@ test('整則訊息的結論：查不出來不能說安全', () => {
   assert.equal(say('本期中獎號碼請到 https://www.einvoice.nat.gov.tw/ 查詢').level, 'official');
   const unknown = say('活動報名表 https://happy-camp-signup.com/form 謝謝');
   assert.match(unknown.title, /查不出來，先不要點/);
-  assert.match(say('媽我晚點回家').title, /看不出真假/);
+  assert.match(say('媽我晚點回家').title, /沒有看到要你付錢或給資料的地方/);
+  assert.match(say('媽，加我的新LINE').title, /看不出真假/);
   for (const m of [unknown, say('媽我晚點回家')]) assert.ok(!/安全/.test(m.title + m.todo));
 });
 

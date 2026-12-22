@@ -37,6 +37,14 @@ const open = async (extra = {}, url = '') => {
 };
 const paste = async (p, t) => { await p.evaluate((x) => navigator.clipboard.writeText(x), t); await p.click('#paste'); await p.waitForTimeout(250); };
 const title = (p) => p.textContent('.banner h2');
+const level = (p) => p.getAttribute('#banner', 'data-level');
+/** 放進有格式的內容或圖片：信件裡看到的字和真正的連結不一樣 */
+const copyRich = (p, parts) => p.evaluate(async (x) => {
+  const item = {};
+  for (const [type, v] of Object.entries(x)) item[type] = type.startsWith('image/') ? await (await fetch(v)).blob() : new Blob([v], { type });
+  await navigator.clipboard.write([new ClipboardItem(item)]);
+}, parts);
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 // ───── 手機網頁 ─────
 const p = await open({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -52,14 +60,51 @@ await paste(p, SCAM);
 check('貼上就檢查，並寫出檢查的是哪一則', /很可能是詐騙/.test(await title(p)) && /你檢查的是：「【監理服務網】/.test(await p.textContent('.quote')), await p.textContent('.quote'));
 await p.shot('web-danger');
 await p.evaluate(() => navigator.clipboard.writeText('')); await p.click('#paste'); await p.waitForTimeout(250);
-check('還沒複製就按「貼上」：上一則的結果不會留在畫面上', await p.locator('.banner').count() === 0 && (await p.inputValue('#msg')) === '' && /還沒有複製到訊息/.test(await p.textContent('#help')));
+check('還沒複製就按「貼上」：上一則的結果不會留在畫面上', await p.locator('.banner').count() === 0 && (await p.inputValue('#msg')) === '' && /還沒有複製到/.test(await p.textContent('#help')) && /圖片或 QR Code，這裡沒辦法檢查/.test(await p.textContent('#help')), await p.textContent('#help'));
 await paste(p, `這則訊息很可能是詐騙，不要點裡面的連結。\n收到奇怪的訊息，可以自己貼上來檢查：https://judylin0324.github.io/official-url-guard/`);
 check('家人轉傳的提醒：不把這個工具自己說成可疑網站', /官網守門員自己的網址/.test(await title(p)), await title(p));
 await paste(p, '停車費逾期 https://pay-fine.top/a 官網 https://www.gov.taipei/ 客服 https://lin.ee/abc 備用 https://parking-fee.cfd/b');
 check('好幾個連結：只攤開最危險的，其他收起來，行動按鈕緊接在後', await p.locator('#results > .card').count() === 1 && /還有 3 個連結/.test(await p.textContent('#others summary')) && await p.evaluate(() => { const l = [...document.getElementById('results').children]; return l.findIndex((x) => x.classList.contains('next')) < l.findIndex((x) => x.id === 'others'); }));
 await p.shot('web-many-links');
+await paste(p, '【財政部】普發現金1萬元 您尚未登記，請立即登記 https://10000gov-tw.vip/apply ，先付手續費 100 元，加 LINE 專員 @tax888，驗證碼請回傳給專員。');
+check('可疑的地方很多時：先攤開兩條，「打 165」緊接在後，不用滑很久', await p.locator('#results > .note').count() === 2 && await p.locator('#moreNotes').count() === 1
+  && await p.evaluate(() => document.querySelector('#results a[href="tel:165"]').getBoundingClientRect().bottom - document.getElementById('results').getBoundingClientRect().top < 760),
+`${await p.evaluate(() => Math.round(document.querySelector('#results a[href="tel:165"]').getBoundingClientRect().bottom - document.getElementById('results').getBoundingClientRect().top))} px`);
 await paste(p, '媽，我手機壞了，這是我的新號碼 0912345678，加我LINE');
-check('沒有網址的「家人換號碼」訊息：教人打原本的電話問', /原本存的電話/.test(await p.textContent('.banner')) && /不要照做|可疑/.test(await title(p)), await title(p));
+check('沒有網址的「家人換號碼」訊息：教人打原本的電話問', /原本.{0,4}電話/.test(await p.textContent('#results')) && ['unknown', 'caution'].includes(await level(p)), await title(p));
+
+// 信件：看到的字是官網，真正的連結藏在後面。按鈕和自己貼上，結果要一樣
+for (const [name, plain, html] of [
+  ['看到的是官網網址', '台電電費通知，請至 https://www.taipower.com.tw 繳納', '<p>台電電費通知，請至 <a href="https://taipower-bill.top/pay">https://www.taipower.com.tw</a> 繳納</p>'],
+  ['只有一個「立即繳費」按鈕', '您的電費逾期未繳\n立即繳費', '<p>您的電費逾期未繳</p><a href="https://taipower-bill.top/pay">立即繳費</a>'],
+]) {
+  await copyRich(p, { 'text/plain': plain, 'text/html': html });
+  await p.click('#paste'); await p.waitForTimeout(300);
+  const byButton = [await level(p), await p.textContent('#results .card .host')];
+  await p.evaluate(() => { document.getElementById('msg').value = ''; document.getElementById('results').replaceChildren(); });
+  await p.focus('#msg'); await p.keyboard.press('Control+V'); await p.waitForTimeout(300);
+  const byHand = [await level(p), await p.textContent('#results .card .host')];
+  check(`信件（${name}）：按「貼上訊息」也找得到藏在後面的假連結，和自己貼上的結果一樣`, byButton[0] === 'danger' && /taipower-bill\.top/.test(byButton[1]) && byButton.join() === byHand.join(), `${byButton.join(' ')} ／ ${byHand.join(' ')}`);
+}
+await copyRich(p, { 'image/png': PNG });
+await p.click('#paste'); await p.waitForTimeout(300);
+check('複製到圖片：說明圖片和 QR Code 不能檢查，不留舊結果', await p.locator('.banner').count() === 0 && /圖片.*QR Code.*沒辦法檢查.*165/.test(await p.textContent('#help')), await p.textContent('#help'));
+
+// 政府發錢的清單：訊息在講才打開，下一則不是就收回去
+const payoutsOpen = () => p.evaluate(() => document.getElementById('payouts').open);
+await paste(p, '【財政部】普發現金1萬元 您尚未登記，請立即登記 https://10000gov-tw.vip/apply');
+const openFor = await payoutsOpen();
+await paste(p, '明天晚上回家吃飯嗎？');
+check('政府發錢的清單：訊息在講發錢才打開，下一則不是就收回去', openFor && !(await payoutsOpen()));
+await paste(p, '高薪兼職日領現金3000，意者加賴 abc123');
+check('只是提到「現金」的打工訊息：不打開政府發錢的清單', !(await payoutsOpen()));
+
+// 官網是真的，訊息不一定是真的
+await paste(p, '中央銀行公告請看 https://www.cbc.gov.tw/');
+check('連結是官方網站：仍然留著「打 165」', await level(p) === 'official' && await p.locator('#results a[href="tel:165"]').count() >= 1, await title(p));
+await paste(p, '點這裡加入「王家大家庭」群組 https://line.me/R/ti/g/AbCdEfGhIj');
+check('家人的群組邀請：灰色，不說成可疑訊息', await level(p) === 'platform' && await p.locator('.banner.b-neutral').count() === 1 && !/有可疑的地方/.test(await title(p)), await title(p));
+await p.shot('web-platform');
 
 // 手機把字放大（手機的「字體大小」設定會把每個字一起放大）
 await paste(p, SCAM);
@@ -81,10 +126,26 @@ check('網頁程式沒有錯誤', !p.errs.length, p.errs.join('；'));
 
 // 瀏覽器不讓網頁讀剪貼簿
 const q = await open();
-await q.evaluate(() => { navigator.clipboard.readText = () => Promise.reject(new Error('denied')); });
+await q.evaluate(() => {
+  window.asked = 0;
+  const no = () => { window.asked++; return Promise.reject(new DOMException('denied', 'NotAllowedError')); };
+  navigator.clipboard.read = no; navigator.clipboard.readText = no;
+});
 await q.fill('#msg', SCAM); await q.click('#go'); await q.waitForTimeout(200);
 await q.click('#paste'); await q.waitForTimeout(200);
 check('瀏覽器不給貼上：清掉舊的，教人按住框框自己貼', await q.locator('.banner').count() === 0 && (await q.inputValue('#msg')) === '' && /按住下面的框框/.test(await q.textContent('#help')));
+check('使用者沒答應時，不會馬上再問第二次', await q.evaluate(() => window.asked) === 1);
+check('Android：步驟寫「複製」「允許」', /選「複製」/.test(await q.textContent('.steps')) && /「允許」/.test(await q.textContent('.steps')) && !/拷貝/.test(await q.textContent('.steps')));
+// 舊的瀏覽器只能讀文字
+await q.evaluate(() => { navigator.clipboard.read = undefined; navigator.clipboard.readText = () => Promise.resolve('停車費逾期 https://pay-fine.top/a'); });
+await q.click('#paste'); await q.waitForTimeout(200);
+check('舊的瀏覽器只給文字：照樣檢查', await level(q) === 'danger' || await level(q) === 'caution');
+const ip = await open({ ...devices['iPhone 13'], defaultBrowserType: undefined });
+const steps = await ip.textContent('.steps');
+check('iPhone：步驟用手機上看得到的字（拷貝、貼上），不寫「允許」', /「拷貝」/.test(steps) && /跳出小小的「貼上」/.test(steps) && !/允許/.test(steps), steps.replace(/\s+/g, ' '));
+await ip.click('#go');
+check('iPhone：說明文字也用一樣的字', /拷貝/.test(await ip.textContent('#help')), await ip.textContent('#help'));
+await ip.shot('web-iphone');
 check('一般瀏覽器不顯示 LINE 的提示', await q.isHidden('#inLine'));
 const line = await open({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.0.0' });
 check('在 LINE 裡打開：先說離開後怎麼回來', /再點一次家人傳給你的網址/.test(await line.textContent('#inLine')) && await line.isVisible('#inLine'));

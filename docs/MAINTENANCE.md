@@ -101,7 +101,9 @@ Windows 可以直接雙擊：
 3. 要留一份正式紀錄時，再推版本標籤（例如 `v0.11.0`）；「打包發行版」會自動建立 GitHub Release 並附上 zip。
 4. 已上架商店的話，把 `download/official-url-guard-store.zip`（或 `node tools/build-zip.mjs dist/store.zip --store`）上傳到商店後台，見 [STORE.md](STORE.md)。
 
-安裝步驟的畫面有改（例如 Chrome 換了按鈕位置）時，重拍 `web/img/` 的截圖，並更新 `web/install.html`。
+安裝步驟的畫面有改（例如 Chrome 換了按鈕位置）時，重拍 `web/img/` 的截圖，並更新 `web/install.html`。`edge-load-icons.png` 是 Edge 視窗窄於約 1130 像素、按鈕只剩圖示的樣子；`two.png`、`edge-two.png` 是新舊兩個版本並存的樣子。
+
+下載檔的網址固定是 `download/official-url-guard.zip`。存到電腦時的檔名帶版本號（`official-url-guard-0.11.0.zip`），由 `build-pages.mjs` 填進 `web/install.html` 的 `{{VERSION}}`；發行版的附檔用同樣的名字。
 
 ## 本機開發
 

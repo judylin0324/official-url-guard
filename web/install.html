@@ -42,6 +42,10 @@ summary { cursor: pointer; font-weight: 700; padding: 12px 0; }
 details > div { padding-bottom: 16px; }
 details ol { margin: 0 0 10px; padding-left: 26px; }
 details li { margin: 6px 0; }
+h3 { margin: 0 0 8px; font-size: 19px; line-height: 1.4; }
+.ask { font-size: 19px; font-weight: 700; margin: 18px 0 10px; }
+.way { border: 2px solid var(--rule); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
+.file { overflow-wrap: anywhere; }
 @media (max-width: 520px) { .steps > li { padding: 64px 16px 16px; } .steps > li::before { left: 16px; top: 14px; } }
 </style>
 </head>
@@ -72,31 +76,36 @@ details li { margin: 6px 0; }
     <button type="button" id="isMac" aria-pressed="false">Mac</button>
   </div>
 
+  <p class="box" style="margin:0"><b>以前裝過了？</b><a href="#update">按這裡看怎麼更新</a>。第一次裝的，從下面第 1 步開始。</p>
+
   <ol class="steps">
     <li>
       <h2>下載</h2>
-      <p><a class="btn primary" href="download/official-url-guard.zip" download>下載官網守門員</a></p>
-      <p class="soft">會下載一個叫 official-url-guard 的壓縮檔<span id="ver"></span>。</p>
+      <!-- 存檔的名字帶版本號：以後再下載新的，「下載」資料夾裡才分得出新舊。版本號由 tools/build-pages.mjs 填 -->
+      <p><a class="btn primary" href="download/official-url-guard.zip" download="official-url-guard-{{VERSION}}.zip">下載官網守門員</a></p>
+      <p class="soft">會下載一個叫 <span class="file">official-url-guard-{{VERSION}}</span> 的壓縮檔。</p>
     </li>
     <li>
       <h2>解壓縮，放到「文件」裡</h2>
       <ol class="for-win">
         <li>按住鍵盤的 <kbd>⊞ Windows 鍵</kbd> 再按 <kbd>E</kbd>，打開檔案總管。按左邊的「<b>下載</b>」。</li>
-        <li>在 official-url-guard 上按<b>滑鼠右鍵</b>，選「<b>解壓縮全部</b>」，再按「解壓縮」。（不要按兩下打開它，那樣沒有真的解壓縮。）</li>
+        <li>找到 <b class="file">official-url-guard-{{VERSION}}</b>。有好幾個的話，選數字最大的；後面多了 (1)、(2) 的也可以。</li>
+        <li>在它上面按<b>滑鼠右鍵</b>，選「<b>解壓縮全部</b>」，再按「解壓縮」。（不要按兩下打開它，那樣沒有真的解壓縮。）</li>
         <li>會跳出一個新視窗，裡面有一個 <b>official-url-guard 資料夾</b>。按它一下，再按 <kbd>Ctrl</kbd>＋<kbd>X</kbd>（剪下）。</li>
         <li>按左邊的「<b>文件</b>」，再按 <kbd>Ctrl</kbd>＋<kbd>V</kbd>（貼上）。</li>
       </ol>
       <ol class="for-mac" hidden>
         <li>打開 Finder，按左邊的「<b>下載項目</b>」。</li>
-        <li>在 official-url-guard 上按兩下，會多出一個同名的資料夾。已經是資料夾的話，這一步不用做。</li>
+        <li>找到 <b class="file">official-url-guard-{{VERSION}}</b>，在上面按兩下，會多出一個 <b>official-url-guard 資料夾</b>。有好幾個的話，選數字最大的。</li>
         <li>把那個<b>資料夾</b>拖到左邊的「<b>文件</b>」。</li>
       </ol>
       <p><b>放好以後不能刪掉或移走它</b>，不然官網守門員會消失。</p>
     </li>
     <li>
       <h2>打開瀏覽器的「擴充功能」頁面</h2>
-      <p class="stay">這一頁不要關掉，等一下還要回來看第 4、5 步。</p>
+      <p class="stay">這一頁不要關掉，等一下還要回來看第 4、5 步。要回來的時候，按瀏覽器最上面寫著「裝在電腦上」的那個分頁。</p>
       <ol>
+        <li class="for-edge" hidden>先把視窗放到最大，不然有些按鈕會看不到字：<span class="for-win">按視窗右上角的「<b>□</b>」。如果是兩個疊在一起的方塊，就是已經最大了，不用按。</span><span class="for-mac" hidden>按視窗左上角的綠色圓點。</span></li>
         <li>先按這裡的「複製」：
           <div class="addr"><code id="addr">chrome://extensions</code><button type="button" id="copy">複製</button><span class="done" id="copied" role="status"></span></div></li>
         <li>按瀏覽器最上面的「<b>＋</b>」，開一個新的分頁。</li>
@@ -107,7 +116,7 @@ details li { margin: 6px 0; }
       <h2>打開「開發人員模式」</h2>
       <p class="for-chrome">開關在畫面<b>右上角</b>。按一下，變成藍色就是打開了。</p>
       <img class="shot for-chrome" src="img/dev-mode.png" width="680" height="62" alt="擴充功能頁面右上角的「開發人員模式」開關，用紅圈標出來">
-      <p class="for-edge" hidden>開關在畫面<b>左邊最下面</b>。按一下，變成藍色就是打開了。左邊沒有看到的話，先按左上角的「<b>≡</b>」。</p>
+      <p class="for-edge" hidden>開關在畫面<b>左邊最下面</b>。按一下，變成藍色就是打開了。左邊沒有看到的話，先按左上角的「<b>≡</b>」；打開開關以後，按一下右邊空白的地方，選單就會收起來。</p>
       <img class="shot for-edge" hidden src="img/edge-dev-mode.png" width="560" height="534" alt="Edge 擴充功能頁面左下方的「開發人員模式」開關，用紅圈標出來">
       <p class="soft">名字聽起來很專業，不用怕。因為這個工具還沒有放上瀏覽器的商店，才要多這一步。<b>裝好以後這個開關要一直開著</b>，關掉的話，官網守門員就會停止保護你。</p>
     </li>
@@ -116,6 +125,10 @@ details li { margin: 6px 0; }
       <p>按「<b class="for-chrome">載入未封裝項目</b><b class="for-edge" hidden>載入解壓縮</b>」。</p>
       <img class="shot for-chrome" src="img/load.png" width="680" height="117" alt="擴充功能頁面左上方的「載入未封裝項目」按鈕，用紅圈標出來">
       <img class="shot for-edge" hidden src="img/edge-load.png" width="860" height="227" alt="Edge 擴充功能頁面上方的「載入解壓縮」按鈕，用紅圈標出來">
+      <div class="for-edge" hidden>
+        <p><b>只看到三個小圖示、沒有字？</b>按最左邊那個像盒子的圖示。</p>
+        <img class="shot" src="img/edge-load-icons.png" width="430" height="163" alt="視窗比較窄的時候，三個按鈕只剩圖示；要按的是最左邊像盒子的那一個，用紅圈標出來">
+      </div>
       <p>會跳出選資料夾的視窗。按左邊的「<b>文件</b>」，按一下 <b>official-url-guard</b> 資料夾，再按「<b class="for-win">選擇資料夾</b><b class="for-mac" hidden>選取</b>」。</p>
       <p class="soft">不小心按兩下進到資料夾裡面，看到 icons 和 src，也沒關係，直接按「<span class="for-win">選擇資料夾</span><span class="for-mac" hidden>選取</span>」就好。</p>
     </li>
@@ -126,6 +139,7 @@ details li { margin: 6px 0; }
     <img class="shot for-chrome" src="img/loaded.png" width="844" height="265" alt="擴充功能頁面上出現官網守門員和綠色盾牌">
     <img class="shot for-edge" hidden src="img/edge-loaded.png" width="860" height="235" alt="Edge 擴充功能頁面上出現官網守門員和綠色盾牌">
     <p>瀏覽器會自動打開一頁使用說明。之後照平常上網就好，不用設定。</p>
+    <p><b>看到兩個官網守門員？</b>表示以前裝過。把版本數字<b>比較小</b>的那個按「移除」，留下新的。</p>
   </div>
 
   <h2 style="margin:12px 0 0">遇到問題</h2>
@@ -133,7 +147,7 @@ details li { margin: 6px 0; }
     <summary>出現「資訊清單檔案遺失或無法讀取」</summary>
     <div>
       <p>選錯資料夾了。請再按一次「<span class="for-chrome">載入未封裝項目</span><span class="for-edge" hidden>載入解壓縮</span>」，改選「文件」裡的 official-url-guard。如果打開後只看到另一個同名的資料夾，就選<b>裡面那個</b>。打開後直接看得到 icons 和 src 的，才是對的。</p>
-      <p>如果根本沒有解壓縮，請回到第 2 步。</p>
+      <p>如果根本沒有解壓縮，請從上面的第 2 步「解壓縮，放到「文件」裡」再做一次。</p>
     </div>
   </details>
   <details>
@@ -149,19 +163,42 @@ details li { margin: 6px 0; }
     <div><p>因為要看網頁有沒有假冒別人、有沒有叫你填卡號，才能提醒你。檢查都在你的電腦上做，不會把你看的網頁、打的字交給任何人。<a href="privacy.html">看完整說明</a></p></div>
   </details>
   <details id="update">
-    <summary>已經裝過了，要更新成新版本</summary>
+    <summary>以前裝過了，要更新成新版本</summary>
     <div>
-      <p>還沒上架商店，所以不會自己更新。詐騙網站的名單每天會自動更新，只有工具本身要這樣換。你的設定都會留著。</p>
+      <p>這個工具還沒上架商店，不會自己換成新版，要這樣換。大約 3 分鐘，換的時候舊的會繼續保護你。</p>
       <ol>
-        <li><a class="btn" href="download/official-url-guard.zip" download>下載新版本</a></li>
-        <li class="for-win">按住 <kbd>⊞ Windows 鍵</kbd> 再按 <kbd>E</kbd>，按左邊的「下載」。在<b>最新的</b> official-url-guard 上按滑鼠右鍵，選「解壓縮全部」，再按「解壓縮」。</li>
+        <li><a class="btn" href="download/official-url-guard.zip" download="official-url-guard-{{VERSION}}.zip">下載新版本</a></li>
+        <li class="for-win">按住 <kbd>⊞ Windows 鍵</kbd> 再按 <kbd>E</kbd>，按左邊的「下載」。找到 <b class="file">official-url-guard-{{VERSION}}</b>（有好幾個的話，選數字最大的），在上面按滑鼠右鍵，選「解壓縮全部」，再按「解壓縮」。</li>
         <li class="for-win">跳出的視窗裡有一個 official-url-guard 資料夾。按它一下，按 <kbd>Ctrl</kbd>＋<kbd>X</kbd>；再按左邊的「文件」，按 <kbd>Ctrl</kbd>＋<kbd>V</kbd>。</li>
-        <li class="for-win">電腦會問要不要取代，選「<b>取代目的地中的檔案</b>」。</li>
-        <li class="for-mac" hidden>到「下載項目」，在<b>最新的</b> official-url-guard 上按兩下，再把多出來的資料夾拖到「文件」。電腦會問要不要取代，選「<b>取代</b>」。</li>
-        <li>按瀏覽器右上角的<b>綠色盾牌</b>，再按「<b>完成更新</b>」。看到「✓ 更新好了」就完成了。</li>
+        <li class="for-mac" hidden>打開 Finder，按左邊的「下載項目」。找到 <b class="file">official-url-guard-{{VERSION}}</b>（有好幾個的話，選數字最大的），在上面按兩下，會多出一個 official-url-guard 資料夾（名字後面可能多一個 2）。</li>
+        <li class="for-mac" hidden>把剛才多出來的那個資料夾，拖到左邊的「文件」。</li>
       </ol>
-      <p><b>盾牌裡沒有「完成更新」？</b>開一個新的分頁，在網址列打 <code class="addr-text">chrome://extensions</code>，按 Enter。在「官網守門員」那一格，按<span class="for-chrome">轉圈的箭頭 <b>↻</b></span><span class="for-edge" hidden>「<b>重新載入</b>」</span>。</p>
-      <p><b>電腦沒有問要不要取代，或更新後還是舊的？</b>表示以前裝在別的資料夾。最簡單的做法：在那一頁按官網守門員的「移除」，再從上面的第 3 步開始做一次。只有你自己設定過的網站要重設。</p>
+      <p class="ask">電腦有沒有問你「要不要取代」？</p>
+      <div class="way">
+        <h3>有問（以前就是放在「文件」裡）</h3>
+        <ol start="4">
+          <li>選「<b class="for-win">取代目的地中的檔案</b><b class="for-mac" hidden>取代</b>」。</li>
+          <li>按瀏覽器右上角的<b>綠色盾牌</b>。沒看到盾牌，先按旁邊的<b>拼圖圖示</b>，再按「官網守門員」。</li>
+          <li>按「<b>完成更新</b>」。看到「✓ 更新好了」就完成了。你的設定都會留著。</li>
+        </ol>
+        <p><b>沒有看到「完成更新」？</b>改照下面「沒有問」的做法做。</p>
+      </div>
+      <div class="way">
+        <h3>沒有問（以前放在別的地方，或不記得放哪裡）</h3>
+        <p>先裝新的，再拿掉舊的，中間才不會沒有保護。你自己設定過的網站（例如「我認得這家店」），換好以後要重新設定一次。</p>
+        <ol start="4">
+          <li>開一個新的分頁，在網址列打 <code class="addr-text">chrome://extensions</code>，按 Enter。</li>
+          <li>按「<b class="for-chrome">載入未封裝項目</b><b class="for-edge" hidden>載入解壓縮</b>」，按左邊的「文件」，按一下<span class="for-win"> official-url-guard 資料夾</span><span class="for-mac" hidden>剛才放進去的資料夾</span>，再按「<span class="for-win">選擇資料夾</span><span class="for-mac" hidden>選取</span>」。會自動打開一頁「安裝完成了！」。
+            <div><b>沒看到這個按鈕？</b>先打開「開發人員模式」，開關在<span class="for-chrome">右上角</span><span class="for-edge" hidden>左邊最下面；左邊沒有的話，先按左上角的「≡」，打開以後按一下右邊空白的地方</span>。</div>
+            <div class="for-edge" hidden><b>只看到三個小圖示、沒有字？</b>按最左邊那個像盒子的圖示。
+              <img class="shot" src="img/edge-load-icons.png" width="430" height="163" alt="三個沒有字的圖示，要按的是最左邊像盒子的那一個，用紅圈標出來"></div></li>
+          <li>按瀏覽器最上面寫著「<b>擴充功能</b>」的分頁。現在有兩個官網守門員，把版本數字<b>比較小</b>的那個按「<b>移除</b>」，再按一次「移除」。
+            <div class="for-chrome"><img class="shot" src="img/two.png" width="828" height="224" alt="兩個官網守門員：版本數字比較小的那個，數字和「移除」按鈕用紅圈標出來"></div>
+            <div class="for-edge" hidden><img class="shot" src="img/edge-two.png" width="836" height="375" alt="兩個官網守門員：版本數字比較小的那個，數字和「移除」按鈕用紅圈標出來"></div></li>
+        </ol>
+        <p class="soft">圖裡的數字只是例子。</p>
+        <p><b>只看到一個？</b>表示已經更新好了，不要移除它。</p>
+      </div>
     </div>
   </details>
   <details>
@@ -207,8 +244,9 @@ details li { margin: 6px 0; }
   });
   const openTarget = () => { const d = location.hash === '#update' && $('update'); if (d) { d.open = true; d.scrollIntoView(); } };
   window.addEventListener('hashchange', openTarget);
+  // 看完收起來、再按一次連結時，網址沒有變，要自己打開
+  document.querySelectorAll('a[href="#update"]').forEach((a) => a.addEventListener('click', () => setTimeout(openTarget)));
   openTarget();
-  fetch('version.json').then((r) => r.json()).then((v) => { if (v && v.version) $('ver').textContent = `（版本 ${v.version}）`; }).catch(() => {});
 })();
 </script>
 </body>

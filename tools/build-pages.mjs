@@ -18,10 +18,14 @@ execFileSync(process.execPath, [path.join(root, 'tools/build-web.mjs')], { stdio
 copyFileSync(path.join(root, 'web/index.html'), path.join(out, 'index.html'));
 copyFileSync(path.join(root, 'web/privacy.html'), path.join(out, 'privacy.html'));
 // 電腦版安裝說明、圖片，以及擴充功能的下載檔
-copyFileSync(path.join(root, 'web/install.html'), path.join(out, 'install.html'));
+const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+const install = readFileSync(path.join(root, 'web/install.html'), 'utf8');
+if (!install.includes('{{VERSION}}')) throw new Error('web/install.html 找不到 {{VERSION}}：下載檔的名字要帶版本號');
+writeFileSync(path.join(out, 'install.html'), install.replaceAll('{{VERSION}}', manifest.version));
 mkdirSync(path.join(out, 'img'), { recursive: true });
 for (const f of readdirSync(path.join(root, 'web/img')).filter((x) => x.endsWith('.png'))) copyFileSync(path.join(root, 'web/img', f), path.join(out, 'img', f));
 mkdirSync(path.join(out, 'download'), { recursive: true });
+// 網址固定（別的網頁、舊版的說明都連到這裡）；存檔時的名字由 install.html 的 download 屬性帶上版本號
 writeFileSync(path.join(out, 'download/official-url-guard.zip'), buildZip().data);
 writeFileSync(path.join(out, 'download/official-url-guard-store.zip'), buildZip({ folder: '' }).data); // 上架商店用：manifest.json 要在最外層
 // 安裝成手機 App、接收「分享」所需的檔案
@@ -42,7 +46,6 @@ writeFileSync(path.join(out, 'logo-hashes.json'), JSON.stringify(LOGO_HASHES));
 copyFileSync(path.join(root, 'feed/blocklist.txt'), path.join(out, 'blocklist.txt'));
 copyFileSync(path.join(root, 'feed/meta.json'), path.join(out, 'blocklist-meta.json'));
 writeFileSync(path.join(out, '.nojekyll'), '');
-const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 // 還沒上架商店，不會自動更新：擴充功能每天看一次這個檔案，有新版本就在工具列視窗提醒
 writeFileSync(path.join(out, 'version.json'), JSON.stringify({ version: manifest.version }));
 console.log(`_site/ 已產生：index.html、install.html、privacy.html、download/official-url-guard.zip、official-sites.json（${json.sites.length} 個機構）；插件版本 ${manifest.version}`);

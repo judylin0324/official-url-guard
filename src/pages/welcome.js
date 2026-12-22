@@ -7,6 +7,9 @@ const { version } = chrome.runtime.getManifest();
 if (params.has('new')) $('title').textContent = '安裝完成了！';
 if (params.has('updated')) $('title').textContent = `✓ 更新好了，現在是 ${version} 版`;
 
+// 裝好或更新以前就開著的網頁，裡面沒有（新的）檢查程式，要重新整理才有
+$('reload').hidden = !(params.has('new') || params.has('updated'));
+
 // 盾牌圖示釘好了沒：釘好就直接打勾，不用再叫人去按一次
 $('pinImg').src = /\bEdg\//.test(navigator.userAgent) ? 'img/pin-edge.png' : 'img/pin.png';
 async function renderPin() {

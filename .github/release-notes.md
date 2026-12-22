@@ -6,7 +6,7 @@
 
 手機不用下載，直接打開 <https://judylin0324.github.io/official-url-guard/>。
 
-（`gmail-apps-script-{{VERSION}}.zip` 是 Gmail 自動過濾用的，需要自己設定，一般人不用下載。）
+（`gmail-apps-script-{{TAG}}.zip` 是 Gmail 自動過濾用的，需要自己設定，一般人不用下載。）
 
 ## 它能做什麼
 

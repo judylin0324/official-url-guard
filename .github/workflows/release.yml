@@ -28,16 +28,16 @@ jobs:
       - name: 打包擴充功能
         run: |
           mkdir -p dist
-          # 和網站上的下載檔用同一個程式（包在一個資料夾裡，檔名只用英文）
-          node tools/build-zip.mjs "dist/official-url-guard-${TAG}.zip"
-          unzip -tq "dist/official-url-guard-${TAG}.zip"
+          # 和網站上的下載檔用同一個程式、同樣的檔名（安裝說明叫人找 official-url-guard-0.11.0，沒有 v）
+          node tools/build-zip.mjs "dist/official-url-guard-${TAG#v}.zip"
+          unzip -tq "dist/official-url-guard-${TAG#v}.zip"
           node tools/build-gmail.mjs
           (cd gmail && zip -qr "../dist/gmail-apps-script-${TAG}.zip" README.md dist)
       - name: 建立 Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sed "s/{{VERSION}}/$TAG/g" .github/release-notes.md > notes.md
+          sed "s/{{VERSION}}/${TAG#v}/g; s/{{TAG}}/$TAG/g" .github/release-notes.md > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/*.zip --clobber
             gh release edit "$TAG" --title "官網守門員 $TAG" --notes-file notes.md

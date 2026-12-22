@@ -51,10 +51,28 @@ export function overallVerdict(items, notes, sender, severe = false) {
 
 /** 整則訊息的結論：給不懂電腦的人看的一句話，加上現在該做什麼（擴充功能和手機網頁共用） */
 export function messageVerdict(r) {
-  if (r.overall === 'danger') return { level: 'danger', icon: '✕', title: '這則訊息很可能是詐騙', todo: '不要點連結、不要回覆，也不要打訊息裡的電話。' };
-  if (r.overall === 'caution' || r.overall === 'platform') return { level: 'caution', icon: '!', title: '這則訊息有可疑的地方，先不要照做', todo: '想確認的話，自己上官方網站查，或打 165 問。' };
+  const items = r.items || [];
+  const allOfficial = items.length > 0 && items.every((v) => ['official', 'gov'].includes(v.level));
+  if (r.overall === 'danger') return { level: 'danger', icon: '✕', title: '這則訊息很可能是詐騙', todo: `${items.length ? '不要點連結、' : ''}不要回覆，也不要打訊息裡的電話。` };
+  if (r.overall === 'caution') {
+    // 詐騙訊息常放一個真的官網讓人安心，再叫你打假電話、加 LINE
+    if (allOfficial) return { level: 'caution', icon: '!', title: '網址是真的，但這則訊息有可疑的地方', todo: '不要打訊息裡的電話、不要加 LINE，也不要給驗證碼。要確認，就打提款卡或信用卡背面的號碼，或打 165 問。' };
+    if (r.noUrl) return { level: 'caution', icon: '!', title: '這則訊息有可疑的地方，先不要照做', todo: '不要回覆，也不要打訊息裡的電話。不確定就打 165 問。' };
+    return { level: 'caution', icon: '!', title: '這則訊息有可疑的地方，先不要照做', todo: '想確認的話，自己上官方網站查，或打 165 問。' };
+  }
+  if (r.overall === 'platform') {
+    const open = items.filter((v) => v.level === 'platform').every((v) => v.openPlace) && items.find((v) => v.openPlace);
+    if (open) return { level: 'platform', icon: '?', title: `連結是 ${open.openPlace} 的頁面，誰都能放`, todo: '看看可以，但不要照裡面說的去付錢、填資料、裝 App 或加 LINE。' };
+    return { level: 'platform', icon: '?', title: '這個連結誰都能做，看不出真假', todo: '認識的人傳的，先問他是不是他本人傳的。不認識的人傳的，不要點，也不要加好友。' };
+  }
   if (r.noUrl && r.ownUrl) return { level: 'unknown', icon: '–', title: '裡面只有官網守門員自己的網址', todo: '那是檢查訊息用的網頁，可以打開。要檢查別的訊息，請把那則訊息貼上來。' };
-  if (r.noUrl) return { level: 'unknown', icon: '?', title: '訊息裡沒有網址，看不出真假，先不要照做', todo: '說是你的家人朋友，就打你原本存的電話問他本人，不要打訊息裡的新號碼。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
-  if (r.items.length && r.items.every((v) => ['official', 'gov'].includes(v.level))) return { level: 'official', icon: '✓', title: '裡面的連結是官方網站', todo: '網址沒問題。訊息說的事，還是自己到官網查一次比較保險。' };
+  if (r.noUrl) {
+    if (r.topic === 'code') return { level: 'unknown', icon: '?', title: '這是驗證碼，誰都不要給', todo: '你正在登入或付款，才會收到驗證碼。不是你自己在操作，就是有人想用你的帳號：不要理他，打給那家公司或銀行（用卡片背面、帳單上的號碼）。' };
+    if (r.topic === 'org') return { level: 'unknown', icon: '?', title: '看不出真假，先不要打訊息裡的電話', todo: '想確認，就打你原本就有的號碼（提款卡背面、帳單上的），或自己上它的官網查。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
+    if (r.topic === 'quiet') return { level: 'unknown', icon: '–', title: '沒有看到要你付錢或給資料的地方', todo: '裡面也沒有網址。之後如果要你轉帳、給驗證碼或加 LINE，先停下來，打 165 問。' };
+    return { level: 'unknown', icon: '?', title: '訊息裡沒有網址，看不出真假，先不要照做', todo: '說是你的家人朋友，就打你原本存的電話問他本人，不要打訊息裡的新號碼。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
+  }
+  if (allOfficial) return { level: 'official', icon: '✓', title: '裡面的連結是官方網站', todo: '網址是真的，但訊息不一定是真的。要辦事，自己打開官網或 App 辦，不要打訊息裡的電話，也不要給人驗證碼。' };
+  if (items.length && items.every((v) => v.ownShort)) return { level: 'unknown', icon: '?', title: `看起來是「${items[0].ownShort}」的短網址，但不能確定`, todo: `不用點連結。要繳費、查帳單或包裹，自己打開「${items[0].ownShort}」的 App 或官網就看得到。` };
   return { level: 'unknown', icon: '?', title: '查不出來，先不要點', todo: '我們不認識裡面的網站，不能確定是真是假。先問傳給你的人（用你原本就有的電話）。要你付錢、填身分證或帳號的，先打 165。' };
 }

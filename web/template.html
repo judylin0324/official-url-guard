@@ -87,6 +87,8 @@ button.big { width: 100%; font-size: 22px; min-height: 64px; }
 .banner.b-danger h2, .banner.b-danger .seal { color: var(--seal); }
 .banner.b-caution { border-color: var(--amber); background: var(--amber-bg); }
 .banner.b-caution h2, .banner.b-caution .seal { color: var(--amber); }
+.banner.b-neutral { border-color: var(--ink-soft); }
+.banner.b-neutral .seal { color: var(--ink-soft); }
 .banner.b-official { border-color: var(--official); background: var(--official-bg); }
 .banner.b-official h2, .banner.b-official .seal { color: var(--official); }
 .seal {
@@ -101,7 +103,7 @@ button.big { width: 100%; font-size: 22px; min-height: 64px; }
 .next { display: grid; gap: 10px; }
 .next .btn, .next button { width: 100%; }
 .card { background: var(--sheet); border: 1px solid var(--rule); border-left-width: 8px; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.lv-danger { border-color: var(--seal); } .lv-caution, .lv-platform { border-color: var(--amber); } .lv-official, .lv-gov { border-color: var(--official); }
+.lv-danger { border-color: var(--seal); } .lv-caution { border-color: var(--amber); } .lv-platform, .lv-unknown { border-left-color: var(--ink-soft); } .lv-official, .lv-gov { border-color: var(--official); }
 .verdict-title { font-weight: 700; font-size: 19px; line-height: 1.4; margin: 0; }
 .host { font-family: var(--font-mono); font-size: 16px; word-break: break-all; }
 .host mark { background: var(--mark); color: inherit; font-weight: 700; padding: 0 2px; border-radius: 3px; }
@@ -165,8 +167,8 @@ footer a { color: inherit; }
     <p class="warn" id="inLine" hidden>你現在是在 LINE 裡面看這一頁。去複製訊息時，這一頁可能會關掉，沒關係。複製好以後，<b>再點一次家人傳給你的網址</b>，就會回到這裡。</p>
     <ol class="steps">
       <li><span>先<b>不要點</b>訊息裡的連結。</span></li>
-      <li><span>回到簡訊或 LINE，按住那則訊息，選「<b>複製</b>」。</span></li>
-      <li><span>回來這裡，按下面的按鈕。手機如果問可不可以，選「<b>允許</b>」。</span></li>
+      <li><span id="stepCopy">回到簡訊或 LINE，按住那則訊息，選「<b>複製</b>」。</span></li>
+      <li><span id="stepPaste">回來這裡，按下面的按鈕。手機如果問可不可以，選「<b>允許</b>」。</span></li>
     </ol>
     <button type="button" class="primary big" id="paste">貼上訊息</button>
     <p class="warn" id="help" role="status" hidden></p>
@@ -244,7 +246,21 @@ footer a { color: inherit; }
     '【中華郵政】您的包裹因地址不完整無法投遞，請點擊 post-tw.cfd 更新資料並支付補運費 NT$32',
     '本期統一發票中獎號碼已公布，請到 https://www.einvoice.nat.gov.tw/ 查詢。',
   ];
-  const SEAL = { danger: '疑似\n詐騙', caution: '先\n別點', official: '官方\n網站', unknown: '查不\n出來' };
+  // 每種手機寫的字不一樣：iPhone 的訊息 App 寫「拷貝」，貼上時跳出來的也不是「允許」。照著手機上看得到的字教
+  const ua = navigator.userAgent;
+  const inLine = /\bLine\//i.test(ua);
+  const iphone = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); // 新的 iPad 會說自己是 Mac
+  const android = /Android/i.test(ua);
+  const COPY = iphone ? '選「拷貝」（LINE 裡叫「複製」）' : '選「複製」';
+  const NO_PICTURE = '如果是圖片或 QR Code，這裡沒辦法檢查，先不要掃、不要照做，打 165 問。';
+  const HELP = {
+    empty: `還沒有放訊息進來。先回到簡訊或 LINE，按住那則訊息，${COPY}，再回來按「貼上訊息」。`,
+    nothing: `還沒有複製到文字。先回到簡訊或 LINE，按住那則訊息，${COPY}，再回來按一次。${NO_PICTURE}`,
+    picture: `你複製到的是圖片，不是文字。${NO_PICTURE}`,
+    denied: iphone ? '剛才沒有貼上。請再按一次「貼上訊息」，跳出小小的「貼上」時，按它一下。還是不行的話，按住下面的框框，再選「貼上」。'
+      : '這個瀏覽器不讓我們直接貼上。請按住下面的框框，再選「貼上」。',
+  };
+  const SEAL = { danger: '疑似\n詐騙', caution: '先\n別點', official: '網址\n是真的', platform: '看不\n出來', unknown: '查不\n出來' };
   const TITLE = {
     danger: '這很可能是詐騙網站', caution: '這個網站有可疑的地方', platform: '這一頁誰都能做，不是官方網頁',
     official: '這是官方網站', gov: '這是政府或學校的網站', trusted: '你設定過不要檢查', unknown: '我們不認識這個網站', skip: '這個不用檢查', invalid: '看不懂這個網址',
@@ -288,25 +304,33 @@ footer a { color: inherit; }
     const bad = ['danger', 'caution', 'platform'].includes(v.level);
     const imp = v.impersonating;
     const strong = v.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight);
-    const why = bad ? (strong.length ? strong : v.reasons) : v.level === 'unknown' ? [] : v.reasons.slice(0, 1);
+    // 官方網站也要把「訊息自稱是甲，連結卻是乙的網站」這種話寫出來，而且放最前面
+    const doubt = (x) => /^訊息|，但/.test(x.text);
+    const why = bad ? (strong.length ? strong : v.reasons) : v.level === 'unknown' ? [] : [...v.reasons.filter(doubt), ...v.reasons.filter((x) => !doubt(x)).slice(0, 1)].slice(0, 3);
+    const open = bad ? 2 : 3;
     return h('article', { class: `card lv-${v.level}` }, [
       h('p', { class: 'verdict-title', text: TITLE[v.level] || '' }),
       hostNode(v),
-      why.length ? h('ul', { class: 'reasons' }, why.slice(0, 2).map((x) => h('li', { text: x.text }))) : null,
+      why.length ? h('ul', { class: 'reasons' }, why.slice(0, open).map((x) => h('li', { text: x.text }))) : null,
       imp && ['danger', 'caution'].includes(v.level) ? h('div', { class: 'official-box' }, [
         h('div', {}, [`它在假裝是「${imp.name}」。`, imp.domain ? h('span', {}, ['真的網址是 ', h('b', { text: imp.domain }), '。']) : imp.hint || '']),
         imp.url ? h('a', { class: 'btn go', href: imp.url, target: '_blank', rel: 'noopener', text: '到真的網站' }) : null,
       ]) : null,
       withChannels && v.channels && v.channels.items.length && bad ? channelsBox(v.channels) : null,
-      why.length > 2 ? h('details', {}, [h('summary', { text: '其他可疑的地方' }), h('ul', { class: 'reasons' }, why.slice(2, 7).map((x) => h('li', { text: x.text })))]) : null,
+      why.length > open ? h('details', {}, [h('summary', { text: '其他可疑的地方' }), h('ul', { class: 'reasons' }, why.slice(2, 7).map((x) => h('li', { text: x.text })))]) : null,
     ]);
   }
 
-  /** 整則訊息的結論（文字在 src/lib/verdict.js）。查不出來時用黃色，不說「安全」 */
-  function banner(m) {
-    const tone = m.level === 'danger' ? 'danger' : m.level === 'official' ? 'official' : 'caution';
-    return h('div', { class: `banner b-${tone}`, id: 'banner' }, [
-      h('div', { class: 'seal', 'aria-hidden': 'true', text: SEAL[m.level] || SEAL.unknown }),
+  /**
+   * 整則訊息的結論（文字在 src/lib/verdict.js）。查不出來時用黃色，不說「安全」。
+   * 灰色：群組邀請、影片、貼文這種誰都能做的連結，還有沒看到要你做什麼的訊息（圖示是「–」）
+   */
+  function banner(m, r, badLink) {
+    const plain = m.level === 'unknown' && m.icon === '–';
+    const tone = m.level === 'platform' || plain ? 'neutral' : ['danger', 'official'].includes(m.level) ? m.level : 'caution';
+    const seal = plain ? (r.ownUrl ? '我們的\n網址' : '沒有\n網址') : m.level === 'caution' && !badLink ? '先別\n照做' : SEAL[m.level] || SEAL.unknown;
+    return h('div', { class: `banner b-${tone}`, id: 'banner', 'data-level': m.level }, [
+      h('div', { class: 'seal', 'aria-hidden': 'true', text: seal }),
       h('h2', { text: m.title }),
       h('p', { text: m.todo }),
       listed ? null : h('p', { class: 'small', text: '165 的詐騙網站名單還沒載入，這次先用其他方法檢查。' }),
@@ -314,9 +338,9 @@ footer a { color: inherit; }
   }
 
   /** 傳給家人看：不附假網址，免得對方不小心點到 */
-  function shareButton(m, items) {
+  function shareButton(m, items, badLink) {
     const imp = (items.find((v) => v.impersonating) || {}).impersonating;
-    const text = `${m.level === 'danger' ? '這則訊息很可能是詐騙，不要點裡面的連結。' : '這則訊息有可疑，先不要點裡面的連結。'}${imp ? `它在假裝是「${imp.name}」。` : ''}\n收到奇怪的訊息，可以自己貼上來檢查：${PROJECT.pages}`;
+    const text = `${m.level === 'danger' ? '這則訊息很可能是詐騙，' : '這則訊息有可疑的地方，'}${badLink ? '不要點裡面的連結。' : '不要照做，也不要打裡面的電話。'}${imp ? `它在假裝是「${imp.name}」。` : ''}\n收到奇怪的訊息，可以自己貼上來檢查：${PROJECT.pages}`;
     const done = h('p', { class: 'done', role: 'status', hidden: true });
     return [h('button', {
       type: 'button', text: '傳給家人提醒他們',
@@ -411,30 +435,40 @@ footer a { color: inherit; }
     // 手機裡複製的常常是更早的東西：把檢查的是哪一則寫出來，才不會拿別則的結果當這則的
     const brief = [...text.replace(/\s+/g, ' ').trim()];
     if (!demo) nodes.push(h('p', { class: 'quote' }, ['你檢查的是：', h('b', { text: `「${brief.slice(0, 32).join('')}${brief.length > 32 ? '…' : ''}」` })]));
-    nodes.push(banner(m));
-    for (const n of r.messageNotes) nodes.push(h('div', { class: 'note', text: n }));
+    nodes.push(banner(m, r, Boolean(worst)));
+    // 警訊最多攤開兩條，其他的收起來：理由太長，會把「打 165」的按鈕擠到很下面
+    for (const n of r.messageNotes.slice(0, 2)) nodes.push(h('div', { class: 'note', text: n }));
+    const next = h('div', { class: 'next' }, [
+      h('button', { type: 'button', class: 'primary', text: demo ? '檢查我收到的訊息' : '再檢查一則訊息', onclick: startOver }),
+      ...(bad && !demo ? shareButton(m, items, Boolean(worst)) : []),
+      demo ? null : h('a', { class: 'btn', href: 'tel:165', text: bad || m.icon === '?' ? '打 165 問警察' : '不放心？打 165 問警察' }),
+    ]);
+    if (bad) nodes.push(next); // 有問題的：先讓人看到能做什麼，理由在後面
     // 一則訊息常有好幾個連結：只攤開最需要注意的那一個，其他的收起來
     if (items.length) nodes.push(card(items[0]));
-    if (r.handout && !items.some((v) => ['danger', 'caution', 'platform'].includes(v.level))) nodes.push(channelsBox(r.handout));
-    nodes.push(h('div', { class: 'next' }, [
-      h('button', { type: 'button', class: 'primary', text: demo ? '檢查我收到的訊息' : '再檢查一則訊息', onclick: startOver }),
-      ...(bad && !demo ? shareButton(m, items) : []),
-      m.level === 'official' || demo ? null : h('a', { class: 'btn', href: 'tel:165', text: '打 165 問警察' }),
-    ]));
+    if (r.handout && !(items[0] && items[0].channels && ['danger', 'caution', 'platform'].includes(items[0].level))) nodes.push(channelsBox(r.handout));
+    if (!bad) nodes.push(next);
+    const more = r.messageNotes.slice(2);
+    if (more.length) nodes.push(h('details', { class: 'fold', id: 'moreNotes' }, [h('summary', { text: `這則訊息還有 ${more.length} 個可疑的地方` }), h('div', { class: 'in' }, more.map((n) => h('p', { text: n })))]));
     if (items.length > 1) nodes.push(h('details', { class: 'fold', id: 'others' }, [h('summary', { text: `訊息裡還有 ${items.length - 1} 個連結` }), h('div', { class: 'in' }, items.slice(1).map((v) => card(v, false)))]));
     if (bad && !demo) { nodes.push(rescueFold()); if (worst) nodes.push(reportFold(worst)); }
     out.replaceChildren(...nodes);
     $('rescueBox').hidden = bad && !demo; // 結果裡已經有了，下面不要再放一次
-    // 訊息在講政府發錢：把「發錢現況」打開
-    if (!demo && /普發|發錢|發放|現金|補助|消費券|慰問金|祝賀金/.test(text)) $('payouts').open = true;
+    // 訊息在講政府發錢：把「發錢現況」打開；下一則不是的話收回去
+    showPayouts(Boolean(r.handout) && !demo);
     const kind = ['danger', 'caution', 'platform'].includes((items[0] || {}).level) ? 'false-positive' : items.length ? 'missed-scam' : null;
     if (kind && !demo) $('feedback').href = issueUrl(kind, items[0], 'web');
     $('sr').textContent = `檢查完成：${m.title}。${m.todo}`;
   }
+  let payoutsOpened = false; // 是我們打開的，不是使用者自己打開的
+  function showPayouts(on) {
+    if (on && !$('payouts').open) { $('payouts').open = true; payoutsOpened = true; }
+    if (!on && payoutsOpened) { $('payouts').open = false; payoutsOpened = false; }
+  }
   /** 檢查並把結果捲到眼前；空的時候說明要做什麼，不能按了沒反應 */
   function runAndShow() {
     if (!$('msg').value.trim()) {
-      showHelp('還沒有放訊息進來。先回到簡訊或 LINE，按住那則訊息選「複製」，再回來按「貼上訊息」。');
+      showHelp(HELP.empty);
       $('results').replaceChildren();
       return;
     }
@@ -455,6 +489,7 @@ footer a { color: inherit; }
     $('results').replaceChildren();
     $('rescueBox').hidden = false;
     $('sr').textContent = '';
+    showPayouts(false);
   }
   function startOver() {
     clearOld();
@@ -469,27 +504,58 @@ footer a { color: inherit; }
     const lib = globalThis.OUG_hiddenLinks;
     const hiddenLinks = lib && html ? lib.hiddenLinksInHtml(html, plain) : [];
     setDemo(false);
+    if (!plain.trim() && html) plain = (new DOMParser().parseFromString(html, 'text/html').body || {}).textContent || ''; // 有些 App 只給有格式的內容
     $('msg').value = hiddenLinks.length ? `${plain}\n${hiddenLinks.map((x) => `〔隱藏連結〕 ${x}`).join('\n')}\n` : plain;
     runAndShow();
   }
 
   $('form').addEventListener('submit', (e) => { e.preventDefault(); runAndShow(); });
+  /**
+   * 讀出剛才複製的內容。文字和有格式的內容都要讀：信件裡的「台電繳費」「立即繳費」，
+   * 真正的連結藏在格式裡，只讀文字會把假的說成真的。
+   */
+  async function readCopied() {
+    const out = { plain: '', html: '', picture: false, denied: false };
+    const board = navigator.clipboard;
+    if (board && board.read) {
+      try {
+        for (const item of await board.read()) {
+          const part = async (type) => { try { return item.types.includes(type) ? await (await item.getType(type)).text() : ''; } catch { return ''; } };
+          out.plain += await part('text/plain');
+          out.html += await part('text/html');
+          if (item.types.some((t) => t.startsWith('image/'))) out.picture = true;
+        }
+        if (out.plain.trim() || out.html.trim() || out.picture) return out;
+      } catch (e) {
+        // 手機問了、使用者沒答應：不要馬上再問一次
+        if (e && e.name === 'NotAllowedError') { out.denied = true; return out; }
+      }
+    }
+    try { out.plain = await board.readText(); } catch { out.denied = true; }
+    return out;
+  }
   $('paste').addEventListener('click', async () => {
-    let text = null;
-    try { text = await navigator.clipboard.readText(); } catch { /* 瀏覽器不給讀，改請使用者自己貼 */ }
-    if (text && text.trim()) { put(text); return; }
+    const c = await readCopied();
+    if (c.plain.trim() || c.html.trim()) {
+      put(c.plain, c.html);
+      if ($('msg').value.trim()) return;
+    }
     clearOld();
-    showHelp(text === null ? '這個瀏覽器不讓我們直接貼上。請按住下面的框框，再選「貼上」。' : '還沒有複製到訊息。先回到簡訊或 LINE，按住那則訊息選「複製」，再回來按一次。');
-    if (text === null) $('msg').focus();
+    showHelp(c.denied ? HELP.denied : c.picture ? HELP.picture : HELP.nothing);
+    if (c.denied) $('msg').focus();
   });
   // 自己貼上也會自動檢查，不用再找按鈕
   $('msg').addEventListener('paste', (e) => {
     const cd = e.clipboardData;
     const plain = cd ? cd.getData('text/plain') || '' : '';
     const html = cd ? cd.getData('text/html') || '' : '';
-    if (!plain.trim() && !html) return;
+    if (!plain.trim() && !html) {
+      if (cd && [...cd.items].some((x) => x.type.startsWith('image/'))) { e.preventDefault(); clearOld(); showHelp(HELP.picture); }
+      return;
+    }
     e.preventDefault();
     put(plain, html);
+    if (!$('msg').value.trim()) showHelp(HELP.picture); // 複製到的是網頁上的圖片：有格式，但沒有字
   });
   // 改了內容，上一次的結果就不算數了
   $('msg').addEventListener('input', () => { setDemo(false); $('help').hidden = true; $('results').replaceChildren(); $('rescueBox').hidden = false; });
@@ -539,12 +605,13 @@ footer a { color: inherit; }
   // 網頁已經開著時再帶入訊息：只有 # 後面改變，不會重新載入
   window.addEventListener('hashchange', () => incomingText().then((text) => { if (text) showIncoming(text); }));
   // 放到手機桌面：只顯示這支手機用得到的步驟。已經放好了（獨立視窗）就不用再顯示
-  const ua = navigator.userAgent;
   const steps = (list) => h('ol', {}, list.map((x) => h('li', { text: x })));
-  const inLine = /\bLine\//i.test(ua);
   $('inLine').hidden = !inLine;
-  const iphone = /iPhone|iPad/i.test(ua);
-  const android = /Android/i.test(ua);
+  if (iphone) {
+    const b = (text) => h('b', { text });
+    $('stepCopy').replaceChildren('回到簡訊或 LINE，按住那則訊息，選「', b('拷貝'), '」（LINE 裡叫「', b('複製'), '」）。');
+    $('stepPaste').replaceChildren('回來這裡，按下面的按鈕。會跳出小小的「', b('貼上'), '」，再按它一次。');
+  }
   const guide = {
     line: [h('p', { text: '你現在是在 LINE 裡面看這個網頁，沒辦法放到桌面。請先按畫面角落的「⋮」或分享圖示，選用瀏覽器打開，再看這裡的說明。' })],
     iphone: [h('p', { text: 'iPhone：請用 Safari 打開這個網頁。' }), steps(['按「分享」（方框加一個向上箭頭）。', '往下找到「加入主畫面」，按下去。', '以後從桌面打開，再貼上訊息就可以。'])],

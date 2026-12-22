@@ -574,6 +574,29 @@ export const BENEFIT_THEMES = [
   '還付金', '還付', '給付金', '当選', 'ポイント失効', 'refund', 'reward', 'prize', 'gift card', 'congratulations',
 ];
 
+/**
+ * 機構自己的短網址：查到的是銀行網頁摘要、新聞報導或賣家在用，還沒直接看到機構的公告原文，而且短網址本來就看不出會連到哪裡，
+ * 所以不標成官方，只是不再說它「假冒」。確認公告原文後，才能搬進上面的官方清單。
+ */
+export const OWN_SHORT_HOSTS = {
+  'cht.tw': '中華電信',
+  'cathaybk.tw': '國泰世華銀行',
+  'esun.co': '玉山銀行',
+  'shp.ee': '蝦皮購物',
+};
+
+/** 網站是真的，但上面的網頁、影片、App 誰都能放：只在檢查訊息裡的連結時使用（直接逛這些網站時照常當官方網站） */
+export const OPEN_PLACES = [
+  { re: /^(?:[a-z0-9-]+\.)?(?:facebook\.com|fb\.com|fb\.me|fb\.watch)$/, name: 'Facebook', what: '專頁、社團和貼文' },
+  { re: /^(?:[a-z0-9-]+\.)?instagram\.com$/, name: 'Instagram', what: '帳號和貼文' },
+  { re: /^(?:[a-z0-9-]+\.)?threads\.(?:net|com)$/, name: 'Threads', what: '帳號和貼文' },
+  { re: /^(?:[a-z0-9-]+\.)?tiktok\.com$/, name: 'TikTok', what: '帳號和影片' },
+  { re: /^(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com$/, name: 'X', what: '帳號和貼文' },
+  { re: /^(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)$/, name: 'YouTube', what: '頻道和影片' },
+  { re: /^play\.google\.com$/, path: /^\/store\/apps/, name: 'Google 的 App 商店', what: 'App' },
+  { re: /^apps\.apple\.com$/, path: /\/app\//, name: 'Apple 的 App 商店', what: 'App' },
+];
+
 // 詐騙繳費頁常見名目（刻意不放「逾期」「未繳」「包裹」這類一般商店也常用的字，降低誤判）
 export const PAYMENT_THEMES = [
   '停車費', '停車繳費', '路邊停車', '逾期未繳', '尚未繳納', '補繳', '欠費', '滯納金', '罰單', '罰鍰', '交通違規',

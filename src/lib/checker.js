@@ -15,7 +15,7 @@ import { labelScore } from './label-model-core.js';
 import {
   OFFICIAL_SITES, USER_CONTENT_RULES, GOV_ALIASES, GOV_PROGRAMS, PAYMENT_THEMES, BENEFIT_THEMES, TRANSFER_KEYWORDS,
   STORE_CODE_KEYWORDS, CRYPTO_KEYWORDS, INVESTMENT_GUARANTEE, INVESTMENT_HYPE, ANTI_FRAUD_WORDS,
-  UNCONFIRMED_SERVICE_DOMAINS,
+  UNCONFIRMED_SERVICE_DOMAINS, OWN_SHORT_HOSTS, OPEN_PLACES,
 } from '../data/official-sites.js';
 import { LEVEL_RANK, overallVerdict, worstItem } from './verdict.js';
 import { detectHandout, handoutGuide, NOT_SPEAKING } from './handout.js';
@@ -439,7 +439,7 @@ function assessUrlCore(raw, ctx, extra = {}) {
     if (ugc) {
       return {
         ...out, level: 'platform', score: 10, match,
-        reasons: [{ text: `這個連結放在「${site.name}」上面，但這一頁是別人自己做的（${ugc.note}），不是官方網頁。政府和銀行不會用這種頁面叫你繳費或轉帳。`, weight: 10 }],
+        reasons: [{ text: `這個連結放在「${site.name}」上面，但這一頁是別人自己做的，不是官方網頁（${ugc.note.replace(/（(.*)）$/, '，$1')}）。政府和銀行不會用這種頁面叫你繳費或轉帳。`, weight: 10 }],
       };
     }
     const reasons = [{ text: `「${domain}」是「${site.name}」的官方網站（${site.category}）`, weight: 0 }];
@@ -467,6 +467,12 @@ function assessUrlCore(raw, ctx, extra = {}) {
       const site = ctx.pendingDomains.get(hit);
       return { ...out, level: 'unknown', score: 0, pending: site.name, reasons: [{ text: `線上更新的清單把「${hit}」列為「${site.name}」的網站，等下一版擴充功能確認後才會標示為官方`, weight: 0 }] };
     }
+  }
+
+  // 機構自己的短網址（cht.tw、cathaybk.tw…）：不是冒牌，但短網址看不出會連到哪裡，也不能說它是官方網頁
+  const shortOwner = u.protocol === 'https:' && !u.port && !u.username && Object.hasOwn(OWN_SHORT_HOSTS, p.registrable) && ['', 'tw', 'www'].includes(p.sub) && OWN_SHORT_HOSTS[p.registrable];
+  if (shortOwner) {
+    return { ...out, level: 'unknown', score: 0, ownShort: shortOwner, reasons: [{ text: `看起來是「${shortOwner}」用的短網址，但我們還沒查到官方公告。短網址看不出最後會連到哪裡，要辦事請自己打開它的官網或 App`, weight: 0 }] };
   }
 
   // 5. 受管制的政府／學術網域（只有政府機關、學校能申請）
@@ -772,6 +778,23 @@ function bodyClaims(body, alias) {
   for (let i = body.indexOf(alias), guard = 0; i >= 0 && guard < 30; i = body.indexOf(alias, i + alias.length), guard++) {
     const after = body.slice(i + alias.length, i + alias.length + 8);
     if (!NOT_SPEAKING.test(after) && !MENTION_AFTER.test(after) && !MENTION_BEFORE.test(body.slice(Math.max(0, i - 6), i))) return true;
+  }
+  return false;
+}
+/**
+ * 一般商店的結帳頁：有自己的店名，又有好幾個購物的字。配送方式（中華郵政掛號）、電子發票平台、
+ * 附近的停車格都只是說明，不是在自稱。催你補繳、說包裹送不到的不算，那是假繳費頁的寫法。
+ */
+const CART_TERMS = ['購物車', '結帳', '小計', '總計', '運費', '訂單', '收件人', '配送方式', '運送方式', '付款方式', '取貨', '商品', '貨到付款'];
+const GENERIC_TITLE = /結帳|付款|繳費|繳納|支付|訂單|購物車|首頁|線上|網路|確認|完成|資料|信用卡|刷卡|查詢|系統|平台|中心|官方|網站|服務|會員|登入|驗證|包裹|快遞|物流|郵件|郵局|配送|投遞|通知|安全|電子|台灣|臺灣|checkout|cart|order|payment|secure|[|\-–—_·:：，,。.()（）!！?？\d]/gi;
+const NOT_SHOPPING = /重新(?:投遞|配送|派送|安排)|(?:投遞|配送|派送|送達)(?:失敗|異常|未果)|地址(?:不完整|不詳|有誤|錯誤|不全)|滯留|逾期未繳|尚未繳|補繳|滯納金|欠費|罰/;
+function isOwnShop(titleText, bodyNorm, allNorm) {
+  return titleText.replace(GENERIC_TITLE, '').length >= 2 && CART_TERMS.filter((w) => allNorm.includes(w)).length >= 3 && !NOT_SHOPPING.test(bodyNorm);
+}
+/** 內文直接以機構身分說話：整頁一開頭就是它的名字，或「中華郵政通知您」 */
+function speaksInBody(body, alias) {
+  for (let i = body.indexOf(alias), guard = 0; i >= 0 && guard < 30; i = body.indexOf(alias, i + alias.length), guard++) {
+    if (i < 6 || /^(?:通知|提醒|關心|感謝|歡迎|客服|官方|貴客|您好|您的)/.test(body.slice(i + alias.length))) return true;
   }
   return false;
 }
@@ -1088,12 +1111,15 @@ export function assessPage(signals, ctx, base) {
   if (f.bankAccount) creds.push('網銀帳號');
   if (f.pin) creds.push('提款卡密碼');
 
+  const ownShop = Boolean(f.card || f.cvv) && !(f.nhiCard || f.payoutAccount || f.pin) && isOwnShop(titleText, bodyNorm, allNorm);
+
   // 這個頁面「自稱是誰」
   let claim = null;
   for (const c of ctx.claims) {
     const where = c.scope === 'title' ? titleText : c.scope === 'identity' ? identityText : allNorm;
     if (c.site.name === base.pending) continue;
     if (!c.alias) continue;
+    if (ownShop && c.scope === 'body' && !identityText.includes(c.alias) && !speaksInBody(bodyNorm, c.alias)) continue;
     const gov = c.site.category === '政府機關';
     if (c.scope === 'body' && !identityText.includes(c.alias) ? bodyClaims(bodyNorm, c.alias) : gov ? speakingAt(where, c.alias) >= 0 : where.includes(c.alias)) { claim = c; break; }
   }
@@ -1120,8 +1146,9 @@ export function assessPage(signals, ctx, base) {
   const bodyProgram = findAny(bodyNorm, GOV_PROGRAMS).find((p) => activeProgram(bodyNorm, normText(p)));
   const govProgram = findAny(identityText, GOV_PROGRAMS)[0] || bodyProgram || (headHandout && headHandout.label) || (handout && handout.claim && ACTIVE_CASH.test(bodyNorm) && handout.label) || null;
   const govStrong = findGov(identityText);
-  const govBody = govStrong || findGov(bodyNorm) || govProgram;
-  const payThemes = findAny(allNorm, PAYMENT_THEMES);
+  const govBody = govStrong || (ownShop ? null : findGov(bodyNorm)) || govProgram;
+  // 「逾期未繳者另行通知」是社區、補習班寫的規則，不是在說你欠錢
+  const payThemes = findAny(ownShop ? identityText : allNorm.replace(/(?:逾期|尚)未繳(?:納|費)?(?:者|時|的話)/g, ''), PAYMENT_THEMES);
   const benefitThemes = findAny(allNorm, BENEFIT_THEMES).filter((t) => govProgram || !GOV_PROGRAMS.includes(t));
   const themes = [...payThemes, ...benefitThemes];
   const headProgram = Boolean(headHandout || findAny(identityText, GOV_PROGRAMS)[0]);
@@ -1375,7 +1402,8 @@ export function assessPage(signals, ctx, base) {
   // ── 過度索取 ──
   if (f.pin) add(85, '網頁要你輸入提款卡（金融卡）密碼。沒有任何銀行、政府或商店會在網頁上要提款卡密碼，這是盜領存款的手法');
   if ((f.card || f.cvv) && f.cvv && f.expiry && (f.otp || f.idNumber || f.password)) {
-    add(20, '同一頁一次要你提供卡號、安全碼、有效期限，又要驗證碼、身分證或密碼；正規刷卡不會同時要這麼多');
+    // 訂房、旅行社會同時要身分證字號；同時要驗證碼或密碼才特別不合理
+    add(f.otp || f.password ? 20 : 10, '同一頁一次要你提供卡號、安全碼、有效期限，又要驗證碼、身分證或密碼；正規刷卡不會同時要這麼多');
   }
 
   // ── 資料流向：你輸入的資料最後被送到哪裡 ──
@@ -1608,10 +1636,10 @@ const FREE_MAIL = new Set(['gmail.com', 'yahoo.com', 'yahoo.com.tw', 'yahoo.co.j
 // 正常的驗證碼簡訊會寫「請勿告訴他人」「已傳送驗證碼給您」，不能當成索取。
 // 每個動作分開看：「請勿告訴他人，把驗證碼傳給我」前半句是提醒，後半句仍然是索取。
 const CODE_WORD = /驗證碼|復原碼|認證碼|簡訊碼/g;
-const HAND_OVER = /回傳|傳送過來|傳(?![送真統說輸])(?!(?:驗證碼|認證碼|復原碼|簡訊碼|簡訊)?給[您你])給?|截圖|告訴(?![您你])|告知(?![您你])|唸|給(?![您你])/g;
+const HAND_OVER = /回傳|回覆|傳送過來|傳(?![送真統說輸])(?!(?:驗證碼|認證碼|復原碼|簡訊碼|簡訊)?給[您你])給?|截圖|告訴(?![您你])|告知(?![您你])|唸|給(?![您你])/g;
 // 否定詞和動作之間只允許這些字，避免「別擔心把驗證碼給我」「不會騙你，驗證碼給我」也被當成否定
 const NOT_HAND_OVER = new RegExp('(?:請勿|切勿|勿|不要|不可|不得|不應|不會|絕不|千萬別|別)'
-  + '(?:將|把|向|跟|對|以|用|要求|索取|詢問|任意|隨意|隨便|主動|輕易|透過|電話|簡訊|提供|洩漏|洩露|透露|轉|外|分享|您的?|你的?|此|該|這組|本|驗證碼|認證碼|復原碼|簡訊碼|密碼|任何人|他人|別人'
+  + '(?:將|把|向|跟|對|以|用|要求|索取|詢問|任意|隨意|隨便|主動|直接|輕易|透過|電話|本簡訊|此簡訊|簡訊|提供|洩漏|洩露|透露|轉|外|分享|您的?|你的?|此|該|這組|本|驗證碼|認證碼|復原碼|簡訊碼|密碼|任何人|他人|別人'
   + '|(?:回傳|傳給?|截圖|告訴|告知|唸|給|提供)(?:任何人|其他人|他人|別人)?(?=[或及和與、])|[或及和與、])*$');
 function asksToHandOverCode(text) {
   const codes = [...text.matchAll(CODE_WORD)].map((m) => [m.index, m.index + m[0].length]);
@@ -1671,23 +1699,88 @@ const CLAIM_WORDS = /登記|領取資格|補登|入帳|申請|申領|請領/;
 const GOV_SENDER = /財政部|行政院|國庫署|國稅局|政府|公所|縣府|市府|普發|監理|健保署|勞保局/;
 const SHOP_PROMO = /\d折|折扣|滿額|滿\d+|全館|週年慶|周年慶|優惠|特價|買一送一|下單|加碼送/;
 
-function messageNotesFor(text, norm, guarantee, themes) {
+// 在提醒別人、報導詐騙的文字（「檢察官不會叫你把錢放進監管帳戶，那是詐騙」），不能當成詐騙訊息
+const WARNS_OTHERS = /防詐|反詐|宣導|識破|(?:是|小心|慎防|預防|遇到|疑似|防範|新型|常見)詐騙|詐騙(?:集團|手法|簡訊|電話|訊息)|假冒|假檢警|別上當|勿上當/;
+const PHONE_IN_TEXT = '(?:\\+?\\d[\\d\\-()（） ]{6,16}\\d)';
+const ACCOUNT_TROUBLE = new RegExp('(?:帳戶|帳號|網銀|信用卡|提款卡|金融卡|卡片|存摺|門號|健保卡|身分證?|證件)[^。！？\\n]{0,16}?(?:異常|凍結|停用|停權|盜用|盜刷|冒用|冒名|警示|涉及|涉嫌|異地登入)', 'g');
+const CALL_NUMBER = new RegExp(`(?:撥打|致電|來電|回電|回撥|電洽|聯絡|聯繫|洽詢|請洽|洽)[^。！？\\n]{0,14}?${PHONE_IN_TEXT}`);
+/** 說你的帳戶、卡片有問題，叫你打訊息裡的電話（「如有異常請洽客服」是一般附註，不算） */
+function asksToCallBack(text) {
+  for (const m of text.matchAll(ACCOUNT_TROUBLE)) {
+    if (/(?:如|若|倘|萬一|當|避免|防止|為免|以免)[^。！？\n]{0,10}$/.test(text.slice(Math.max(0, m.index - 14), m.index))) continue;
+    const near = text.slice(Math.max(0, m.index - 60), m.index + m[0].length + 80);
+    const call = near.match(CALL_NUMBER);
+    if (call && !/(?:^|\D)(?:165|110)$/.test(call[0])) return true;
+  }
+  return false;
+}
+const FAKE_CASE = /監管(?:帳戶|科|專戶)|(?:安全|公證)(?:帳戶|專戶)|偵查不公開|(?:涉及|涉嫌|捲入|牽涉)[^。！？\n]{0,14}(?:洗錢|人頭帳戶|刑案|詐欺案|毒品)[^。！？\n]{0,40}(?:帳戶|配合|凍結|保證金|交保|聯繫|聯絡|拘提|羈押)/;
+const FAKE_OFFICER = /(?:地檢署|檢察官|警察局|刑事局|偵查隊|警官|書記官)[^。！？\n]{0,24}(?:您|你)[^。！？\n]{0,12}(?:涉及|涉嫌|洗錢|人頭帳戶|通緝|拘票)/;
+const KEEP_FROM_FAMILY = /(?:不要|別|不用|不能|不可|請勿|切勿|勿)(?:(?:先|再|要)?(?:告訴|告知|通知)[^。！？\n]{0,4}(?:爸|媽|家人|父母|老公|老婆|先生|太太|兒子|女兒|老師|行員|銀行人員|警察)|(?:跟|和|向|讓)[^。！？\n]{0,4}(?:爸|媽|家人|父母|老公|老婆|先生|太太|兒子|女兒|老師|行員|銀行人員|警察)[^。！？\n]{0,4}(?:說|講|提|知道|聯絡))/;
+const KEEP_SECRET = /(?:不要|別|不用|不能|不可|請勿|切勿|勿)(?:告訴|告知|跟|讓).{0,6}(?:別人|他人|任何人)/;
+const BORROW = /(?:幫我|先幫|借我|先借|可以借|能借|能不能借|借一下|幫忙)[^。！？\n]{0,10}(?:轉(?![交告達述發角車寄帖貼傳])|匯(?!報|整|入率))|(?:借我|先借|可以借|能借|能不能借|借一下|可以先借)[^。！？\n]{0,6}[\d,一二兩三四五六七八九十]+\s*(?:萬|千|元|塊)|幫我(?:付|繳|墊|出)[^。！？\n]{0,10}(?:萬|關稅|手續費|保證金|醫藥費|機票)|(?:急用|急需|急著用|週轉|周轉)[^。！？\n]{0,14}(?:錢|轉|匯|萬|千|元)/;
+const INVEST_GROUP = /(?:飆股|明牌|漲停|當沖|存股|股票|投資|虛擬貨幣|加密貨幣|理財)[^。！？\n]{0,12}(?:社團|群組|群(?!眾|島)|名額|帶你|帶您|帶大家|免費領|免費教)|(?:老師|大師|分析師|股神)[^。！？\n]{0,8}(?:帶你|帶您|帶大家|帶單|報明牌|飆股|推薦的?(?:存股|股票|投資))|領(?:取)?飆股|推薦[^。！？\n]{0,6}(?:存股|飆股|股票)(?:社團|群)/;
+const PERSON_LINE = /(?:加|洽|私訊?|聯繫|聯絡|搜尋)[^。！？\n]{0,4}(?:專員|專人|助理|顧問|老師|主任|檢察官|警官)[^。！？\n]{0,6}(?:line|賴)|(?:專員|專人|助理|顧問|老師|主任|檢察官|警官)(?:的)?\s*(?:line|賴)\s*(?:id)?\s*[:：@]/i;
+const STAFF_LINE = /(?:客服|小編|服務人員)(?:的)?\s*(?:line|賴)\s*(?:id)?\s*[:：]?\s*@?[a-z0-9._-]{3,}/i;
+
+function messageNotesFor(text, norm, guarantee, themes, official = false) {
   const notes = [];
+  const warns = WARNS_OTHERS.test(text);
+  let severe = false;
+  if (!warns && (FAKE_CASE.test(text) || FAKE_OFFICER.test(text))) {
+    severe = true;
+    notes.push('說你牽涉案件、要你配合或把錢交給「監管帳戶」。檢察官、警察不會用電話或訊息辦案，也不會替你保管錢，這是詐騙。');
+  }
   if (asksToHandOverCode(text)) {
     notes.push('對方要你把驗證碼或復原碼交出去。驗證碼等於你帳號的鑰匙，任何人（包括朋友、客服）都不該跟你要。');
   }
   if (asksFor(/先(付|匯|繳|儲值|轉|墊).{0,24}(才|就|再|退|開通|領|送)|(開通|解鎖|領取|出金).{0,12}(先|需)(付|繳|匯)/g, text)) {
     notes.push('要你「先付錢」才能領錢、開通或解鎖，這是詐騙的典型手法。');
   }
-  if (/(不要|別|不用|不能)(告訴|跟|讓).{0,6}(爸媽|家人|父母|別人|任何人|老師)|不要打電話|不能接電話|不方便接電話|不走平台/.test(text)) {
+  // 「驗證碼請勿告知他人」是正常的提醒；叫你不要跟家人說才可疑
+  if (KEEP_FROM_FAMILY.test(text) || (KEEP_SECRET.test(text) && !/驗證碼|認證碼|密碼|帳號|卡號|個資|個人資料/.test(text))
+    || /不要打電話|不能接電話|不方便(?:接|講)電話|不走平台/.test(text)) {
     notes.push('要你保密、不要打電話，或不要透過平台交易，是詐騙常見手法。請直接打電話給本人或家人確認。');
   }
-  if (findTransferInstruction(text) || asksFor(/(轉|匯)(到|入|進)(?!.{0,8}(?:您|你|本人|薪|原|自己|市民|鄉民|縣民|鎮民|民眾)).{0,10}(帳戶|帳號)/g, text)) {
+  if (!warns && BORROW.test(text)) {
+    notes.push('要你借錢、轉帳或代付。先打他原本的電話，聽到本人的聲音再決定；打不通就先不要轉。');
+  } else if (findTransferInstruction(text) || asksFor(/(轉|匯)(到|入|進)(?!.{0,8}(?:您|你|本人|薪|原|自己|市民|鄉民|縣民|鎮民|民眾)).{0,10}(帳戶|帳號)/g, text)) {
     notes.push('訊息要你轉帳到某個帳戶。轉帳前請先用你原本知道的電話打給對方確認，或撥 165 查詢。');
   }
+  if (!warns && asksToCallBack(text)) {
+    notes.push('說你的帳戶、卡片或證件有問題，要你打訊息裡的電話。先不要打那支電話；要確認，打提款卡或信用卡背面的號碼。');
+  }
   if (guarantee.length) notes.push(`訊息宣稱「${guarantee[0]}」，合法投資不會保證獲利，很可能是假投資`);
+  else if (!warns && INVEST_GROUP.test(text)) notes.push('拉你進投資群組、免費報明牌，是假投資常見的開頭。不要加入，也不要照他說的買。');
   if (asksFor(/(加|私|密).{0,4}(LINE|賴)|LINE\s*ID|(?:(?<![\w.+-])|LINE\s*)@[a-z0-9._-]{3,}/gi, text) && (guarantee.length || themes.length)) notes.push('訊息要你加 LINE 帳號私下聯絡，這是詐騙常見手法');
-  return notes;
+  else if (!warns && (PERSON_LINE.test(text) || (official && STAFF_LINE.test(text)))) notes.push('要你加「專員」「客服」這類人的 LINE。政府和銀行不會用私人的 LINE 幫你辦事。');
+  return { notes, severe };
+}
+
+/**
+ * 訊息裡沒有網址、也沒有明顯的詐騙說法時，是哪一種訊息：給 verdict.js 決定要跟使用者說什麼。
+ * code＝驗證碼簡訊；org＝自稱公司或政府；quiet＝沒有提到錢、個資、電話或加好友；其他（多半是「認識的人」傳的）回傳 null
+ */
+const TOUCHY = /錢|元|塊|匯|轉帳|帳號|帳戶|付款|付費|繳|信用卡|提款|卡號|驗證|密碼|身分|身份|證件|line|賴|加我|加入|好友|群組|號碼|換(?:手機|電話)|投資|股票|貸|獎|領取|領|補助|包裹|法院|檢察|警|凍結|點數|儲值|代購|打工|兼職|高薪|日薪|借|私訊|客服|聯絡|聯繫|撥打|回撥|來電|回電|致電|急|\d{7,}|\d{2,4}[-\s]\d{3,4}[-\s]?\d{3,4}|https?:|@/i;
+function messageTopic(text, org) {
+  if (/驗證碼|認證碼|簡訊碼|動態密碼|OTP/i.test(text) && /(?<!\d)\d{4,8}(?!\d)/.test(text)) return 'code';
+  if (org) return 'org';
+  return TOUCHY.test(text) ? null : 'quiet';
+}
+
+// 訂單、出貨、訂房通知的寫法；出現右邊這些催你處理的字，就不當成一般訂單信
+const ORDER_WORDS = /訂單|訂購|出貨|下單|商品|購買|配送|送貨|取貨|宅配|物流|訂房|訂位|學費|購物金/;
+const ORDER_RISK = /非(?:您|你)?本人|盜刷|異常|凍結|停權|停用|驗證|認證碼|(?:領取|確認|點(?:此|選|擊).{0,6})退款|退款(?:通知|失敗|異常|帳戶|資訊)|退稅|重新(?:配送|投遞|派送|安排)|(?:配送|投遞|派送|送達)(?:失敗|異常|未果)|(?:無法|未能)(?:配送|投遞|派送|送達)|地址(?:不詳|錯誤|有誤|不完整|不全)|(?:更新|補填|確認)(?:地址|收件|資料|付款)|補(?:繳|付|件)|罰|滯留|關稅|中獎|解除|(?:取消|停止)(?:交易|付款|扣款|分期)|重複(?:扣款|付款)|身分證|安全碼|扣款/;
+const CARD_AS_PAYMENT = /(?:付款方式|使用|以|用|可用|或|、|：|:)[^。！？\n]{0,10}信用卡|信用卡(?=一次付清|付款(?!資料|資訊)|（|\(|末|尾|分期|刷卡|支付|$)/gm;
+// 手機網頁「傳給家人提醒他們」會附的句子（web/template.html）
+const OWN_SHARE = /這則訊息(?:很可能是詐騙|有可疑的地方|有可疑)，|(?:先)?不要點裡面的連結。|不要照做，也不要打裡面的電話。|它在假裝是「[^」\n]{1,30}」。|收到奇怪的訊息，可以自己貼上來檢查：/g;
+function openPlace(url) {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    if (u.pathname.length <= 1 && !u.search) return null; // 首頁就是官網
+    return OPEN_PLACES.find((x) => x.re.test(h) && (!x.path || x.path.test(u.pathname))) || null;
+  } catch { return null; }
 }
 
 /** 找出寄件人信箱：優先看「From／寄件者／差出人」那一行，其次是 options.sender */
@@ -1721,16 +1814,31 @@ export function assessMessage(text, ctx, options = {}) {
 
   // 自稱是誰（英文名稱容許混入字元：lChunghwalTelecom）
   let claim = null, obfuscated = null;
+  // 名稱出現在開頭或【】裡，才是「自稱」；夾在句子中間多半是地點、話題（在市政府前面集合）
+  // inOrder：訂單信裡的「送貨方式：黑貓宅急便」「信用卡（國泰世華）」，冒號和括號後面只是付款、寄送的方式
+  const leads = (name, inOrder = false) => {
+    const n = name ? normText(name) : '';
+    const i = n ? speakingAt(norm, n) : -1;
+    if (inOrder && /(?:使用|改用|由|以|用|透過|經由|至|到|或|與|和|及)$/.test(norm.slice(0, Math.max(0, i)))) return false;
+    return i >= 0 && (i <= 8 || (inOrder ? /[【\[《「]$/ : /[【\[《「(（:：]$/).test(norm.slice(0, i)) || /(?:我是|這是|這裡是|這裏是|此為|來自|代表|通知|提醒您?)$/.test(norm.slice(0, i)));
+  };
+  // 一則訊息可能提到好幾家（訂單信裡有銀行、有物流）：有人以自己的名義說話時，以他為準
   for (const c of ctx.claims) {
     if (c.re) {
       const m = c.re.exec(lower);
       if (m) {
-        claim = c;
         const gaps = m.slice(1).filter((g) => g !== undefined);
-        if (gaps.some((g) => /[a-z0-9]/.test(g))) obfuscated = clean.slice(m.index, m.index + m[0].length + 2).trim();
-        break;
+        const odd = gaps.some((g) => /[a-z0-9]/.test(g));
+        if (claim && !odd && !leads(c.alias || c.display)) continue;
+        claim = c;
+        obfuscated = odd ? clean.slice(m.index, m.index + m[0].length + 2).trim() : null;
+        if (odd || leads(c.alias || c.display)) break;
       }
-    } else if (c.alias && (c.site.category === '政府機關' ? speakingAt(norm, c.alias) >= 0 : norm.includes(c.alias))) { claim = c; break; }
+    } else if (c.alias && (c.site.category === '政府機關' ? speakingAt(norm, c.alias) >= 0 : norm.includes(c.alias))) {
+      if (claim && !leads(c.alias)) continue;
+      claim = c;
+      if (leads(c.alias)) break;
+    }
   }
   // 政府發錢（普發現金、縣市與鄉鎮加碼）
   const handout = detectHandout(clean);
@@ -1739,7 +1847,13 @@ export function assessMessage(text, ctx, options = {}) {
   const gov = govName || findAny(norm, GOV_PROGRAMS)[0] || (handout && handout.label) || null;
   const themes = [...findAny(norm, PAYMENT_THEMES), ...findAny(norm, BENEFIT_THEMES)];
   const guarantee = findAny(norm, INVESTMENT_GUARANTEE);
-  const asks = MSG_ASKS.filter(([re]) => asksFor(re, clean));
+  // 訂單信會寫「匯款至玉山銀行」「由黑貓宅急便寄出」「使用中國信託信用卡付款」：是在說怎麼付錢、怎麼寄，不是自稱
+  const writer = findSender(clean, options.sender);
+  const byName = (name) => Boolean(writer && name && normText(writer.name).includes(normText(name)));
+  const orderMail = ORDER_WORDS.test(clean) && !ORDER_RISK.test(clean) && !hiddenChars && !obfuscated;
+  const mentioned = Boolean(claim && orderMail && !leads(claim.alias || claim.display, true) && !byName(claim.alias || claim.display));
+  const govMentioned = Boolean(!claim && govName && orderMail && !leads(govName, true) && !byName(govName));
+  const asks = MSG_ASKS.filter(([re, label]) => asksFor(re, orderMail && label === '信用卡資料' ? clean.replace(CARD_AS_PAYMENT, '') : clean));
   const secrets = asks.filter(([, , secret]) => secret).map(([, label]) => label);
   const pressure = [URGENCY, LURE, THREAT].filter((re) => re.test(clean)).length > 0;
 
@@ -1748,12 +1862,6 @@ export function assessMessage(text, ctx, options = {}) {
   const act = CALL_TO_ACT.test(clean.normalize('NFKC'));
   const sharing = NEWS_LIKE.test(clean) && !personal && !secrets.length;
   const promo = SHOP_PROMO.test(clean) && !personal && !secrets.length && !CLAIM_WORDS.test(clean);
-  // 名稱出現在開頭或【】裡，才是「自稱」；夾在句子中間多半是地點、話題（在市政府前面集合）
-  const leads = (name) => {
-    const n = name ? normText(name) : '';
-    const i = n ? speakingAt(norm, n) : -1;
-    return i >= 0 && (i <= 8 || /[【\[《「(（:：]$/.test(norm.slice(0, i)) || /(?:我是|這是|這裡是|這裏是|此為|來自|代表|通知|提醒您?)$/.test(norm.slice(0, i)));
-  };
   // 政府發錢名義＋非政府連結要扣幾分
   const handoutWeight = (v) => {
     if (promo) return 10;
@@ -1764,18 +1872,21 @@ export function assessMessage(text, ctx, options = {}) {
   };
 
   // 寄件人
-  let sender = findSender(clean, options.sender);
+  let sender = writer;
   if (sender) {
     const domain = sender.address.split('@')[1];
     const sv = assessUrl('https://' + domain + '/', ctx);
     const free = FREE_MAIL.has(domain);
     const claimOk = claim && claim.site.domains.some((d) => domain === d || domain.endsWith('.' + d));
     let problem = null;
-    if (claim && !claimOk) problem = free ? `用免費信箱（${domain}）自稱「${claim.display}」，正規機構不會這樣寄信` : `寄件人的信箱 @${domain} 不是「${claim.site.name}」的（官方是 ${claim.site.domains[0]}）`;
-    else if (gov && !['gov', 'official'].includes(sv.level) && (leads(govName) || GOV_SENDER.test(sender.name) || (handout && personal && !promo))) problem = `以「${gov}」名義寄信，寄件人的信箱 @${domain} 卻不是政府的`;
+    if (claim && !claimOk && !mentioned) problem = free ? `用免費信箱（${domain}）自稱「${claim.display}」，正規機構不會這樣寄信` : `寄件人的信箱 @${domain} 不是「${claim.site.name}」的（官方是 ${claim.site.domains[0]}）`;
+    else if (gov && !govMentioned && !['gov', 'official'].includes(sv.level) && (leads(govName) || GOV_SENDER.test(sender.name) || (handout && personal && !promo))) problem = `以「${gov}」名義寄信，寄件人的信箱 @${domain} 卻不是政府的`;
     else if (sv.level === 'danger') problem = `寄件人的信箱 @${domain} 很可疑：${sv.reasons[0] && sv.reasons[0].text}`;
     sender = { ...sender, domain, level: sv.level, free, problem };
   }
+  // 商店用自己的信箱寄信、連結也是自己的網站，兩邊一致
+  const ownLink = (v) => Boolean(sender && !sender.free && !sender.problem && v.registrable && parseHost(sender.domain).registrable === v.registrable && !v.impersonating && v.score < CAUTION_SCORE);
+  const resetMail = /重設.{0,6}密碼|忘記密碼|密碼重設/.test(clean) && /(?:不是|非|並非).{0,4}(?:本人|操作|申請|要求|提出)|忽略(?:這|此|本)/.test(clean) && !claim && !gov;
 
   // 家人轉傳的提醒裡會附這個工具自己的網址：不能把自己說成可疑網站（要整個網址前段完全相同才算）
   const found = [...new Set([...extractUrls(clean), ...(options.links || []).filter((h) => /^https?:\/\//i.test(h))])];
@@ -1797,11 +1908,20 @@ export function assessMessage(text, ctx, options = {}) {
             reasons: [{ weight: w, text: apk ? `訊息以「${handout.label}」名義要你下載安裝程式。政府發錢不用安裝任何程式` : `${v.match.name}是正常網站，但上面的頁面和檔案誰都能放。政府不會用這裡讓你登記「${handout.label}」` }, ...v.reasons] };
         }
       }
-      if (claim && v.match && !claim.site.domains.some((d) => v.host === d || v.host.endsWith('.' + d)) && v.level === 'official') {
-        v.reasons.push({ text: `訊息自稱「${claim.display}」，但連結是「${v.match.name}」的網站，請確認`, weight: 0 });
+      const other = claim && v.match && v.level === 'official' && !claim.site.domains.some((d) => v.host === d || v.host.endsWith('.' + d));
+      // 臉書、YouTube、App 商店：網站是真的，但上面的東西誰都能放，不能因為網域是官方就亮綠燈
+      const open = v.level === 'official' ? openPlace(u) : null;
+      if (open) {
+        const says = `連結是 ${open.name} 的頁面。上面的${open.what}誰都能放，不代表是本人或官方`;
+        const w = sharing ? 0 : other && !mentioned ? 40 : (themes.length || secrets.length || guarantee.length) ? 35 : 0;
+        const text = other && w ? `訊息自稱「${claim.display}」，但${says}` : w && themes.length ? `訊息以「${themes[0]}」為由要你點連結，但${says}` : says;
+        return { ...v, level: w ? 'caution' : 'platform', score: w || 10, openPlace: open.name, reasons: [{ text, weight: w }] };
       }
+      if (other) v.reasons.push({ text: `訊息自稱「${claim.display}」，但連結是「${v.match.name}」的網站，請確認`, weight: 0 });
       return v;
     }
+    // 機構自己的短網址，訊息也自稱是它：不能說它假冒
+    if (v.ownShort && claim && claim.site.name === v.ownShort && !secrets.length) return v;
     const extra = [];
     let imp = v.impersonating;
     // 訊息自稱某家公司（銀行、電商）時，照原本的品牌規則；政府機關或沒說是誰，才走「政府發錢」規則
@@ -1814,6 +1934,9 @@ export function assessMessage(text, ctx, options = {}) {
           : `訊息以「${handout.label}」名義要你點連結，但 ${v.displayHost} 不是政府網站。${who}` });
       if (guide.notYet && !sharing && !promo && (personal || act)) extra.push({ weight: 25, text: `${guide.items[0].name}。現在就叫你登記或領取的，都不是政府` });
       if (weight >= 40) imp = handout.gov ? { name: `${handout.gov.place}政府`, domain: handout.gov.domain, url: `https://www.${handout.gov.domain}/` } : { name: `${handout.label}主辦機關`, domain: null, url: null, hint: '真正的政府網站，網址以 .gov.tw 結尾（臺北市是 .gov.taipei）' };
+    } else if (mentioned || govMentioned) {
+      // 寄件人和連結是同一個網站的，就是店家自己的信；看不出是誰寄的，只提醒
+      if (!ownLink(v)) extra.push({ weight: v.tracker ? 20 : 30, text: `訊息提到「${claim ? claim.display : gov}」，但連結 ${v.displayHost} 不是它的網站。不記得買過東西，就不要點` });
     } else if (claim && v.tracker) {
       // 正規公司也會用電子報服務寄信，所以只提醒；有其他線索才升為危險
       extra.push({ weight: 50, text: `訊息自稱「${claim.display}」，但連結看不出最後會連到哪裡。請直接到「${claim.site.name}」官方網站或 App 查詢（官方是 ${claim.site.domains[0]}）` });
@@ -1834,7 +1957,9 @@ export function assessMessage(text, ctx, options = {}) {
     } else if (themes.length) {
       extra.push({ weight: 50, text: `訊息以「${themes.slice(0, 2).join('、')}」為由要你點連結，但我們不認識那個網站` });
     }
-    if (secrets.length && pressure) {
+    if (resetMail && ownLink(v)) {
+      extra.push({ weight: 20, text: '這是重設密碼的信。不是你自己按的，就不要點' });
+    } else if (secrets.length && pressure) {
       extra.push({ weight: 65, text: `訊息要你點連結後提供${secrets.join('、')}，還用時間限制、好處或停權來催你。正規機構不會用簡訊或信件連結跟你要這些。` });
     } else if (secrets.length) {
       extra.push({ weight: 45, text: `訊息要你點連結後提供${secrets.join('、')}。請改從官方 App 或自己輸入官方網址進入確認。` });
@@ -1864,14 +1989,19 @@ export function assessMessage(text, ctx, options = {}) {
     .slice(0, 15);
 
   const payout = handoutNotes(clean, handout, options.now);
-  const notes = [...payout.notes, ...messageNotesFor(clean, norm, guarantee, themes)];
+  const risk = messageNotesFor(clean, norm, guarantee, themes, Boolean(claim || gov));
+  const severe = Boolean(payout.severe || risk.severe);
+  const notes = [...payout.notes, ...risk.notes];
   if (hiddenChars) notes.unshift(`內文藏了 ${hiddenChars} 個看不見的字，這是詐騙信躲過濾的手法。`);
   if (obfuscated) notes.unshift(`寄件人或內文把「${claim.display}」拆開寫（${obfuscated}），這是詐騙信躲過濾的手法。`);
   if (sender && sender.problem) notes.unshift(sender.problem);
+  // 只有這個工具自己的網址、沒有別的內容：別人加一句「已用官網守門員檢查過」不能讓提醒消失
+  const rest = found.reduce((t, x) => t.split(x).join(' ').split(x.replace(/^https?:\/\//i, '')).join(' '), clean).replace(OWN_SHARE, '').trim();
   return {
-    items, noUrl: !urls.length, ownUrl: urls.length < found.length, messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender,
+    items, noUrl: !urls.length, ownUrl: urls.length < found.length && !urls.length && normText(rest).length <= 12 && !TOUCHY.test(rest),
+    topic: urls.length ? null : messageTopic(clean, claim || gov), messageNotes: [...new Set(notes)], claim: claim ? claim.site.name : gov, sender,
     // 「政府發錢」＋操作 ATM、付手續費、交驗證碼：沒有連結也一定是詐騙
-    overall: overallVerdict(items, notes, sender, payout.severe), severe: Boolean(payout.severe), worst: worstItem(items),
+    overall: overallVerdict(items, notes, sender, severe), severe, worst: worstItem(items),
     handout: handout ? { label: handout.label, scope: handout.scope, place: handout.place, ...guide } : null,
   };
 }
