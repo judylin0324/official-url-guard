@@ -15,7 +15,11 @@ async function currentTab() {
 /** 告訴網頁上的守門員設定改了：不用重新整理，填到一半的資料才不會不見。網頁沒有回應才重新整理 */
 async function tellPage(tab, type) {
   if (!tab) return;
-  const r = await chrome.tabs.sendMessage(tab.id, { type }, { frameId: 0 }).catch(() => null);
+  // 網頁正跳著訊息框或很忙時不會馬上回答：不要一直等，也不用重新整理，它有空就會照做
+  const r = await Promise.race([
+    chrome.tabs.sendMessage(tab.id, { type }, { frameId: 0 }).catch(() => null),
+    new Promise((ok) => setTimeout(() => ok(true), 1500)),
+  ]);
   if (!r) chrome.tabs.reload(tab.id);
 }
 
@@ -27,6 +31,11 @@ async function pageAlive(tab) {
   if (tab.status === 'loading' || /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)/.test(tab.url)) return true;
   const ping = chrome.tabs.sendMessage(tab.id, { type: 'ping' }, { frameId: 0 }).then(() => true, () => false);
   return Promise.race([ping, new Promise((r) => setTimeout(() => r(true), 1500))]); // 網頁很忙、沒空回答：不要誤報
+}
+/** 打不開的網頁（網址不存在、連線失敗、憑證有問題）：畫面是瀏覽器自己的錯誤頁，重新整理也沒有用 */
+async function isErrorPage(tab) {
+  const f = await chrome.webNavigation.getFrame({ tabId: tab.id, frameId: 0 }).catch(() => null);
+  return Boolean(f && f.errorOccurred);
 }
 function reloadNotice(tab, text) {
   return h('div', { class: 'notice', id: 'notYet' }, [
@@ -170,22 +179,26 @@ async function refresh() {
   } else {
     v = { level: 'skip', reasons: [{ text: '這是瀏覽器自己的頁面。打開網站時，會自動幫你檢查。', weight: 0 }] };
   }
-  if (!alive && ['unknown', 'caution', 'platform'].includes(v.level) && !v.known) {
+  const broken = !alive && (await isErrorPage(tab));
+  if (!alive && !broken && ['unknown', 'caution', 'platform'].includes(v.level) && !v.known) {
     // 只看得到網址，網頁要你做什麼還沒檢查：不能顯示一個看起來像結論的答案
     $('current').replaceChildren(reloadNotice(tab, '這一頁還沒檢查。它是裝好（或更新）官網守門員以前就開著的。'));
     for (const id of ['actions', 'rescue', 'moreBox']) $(id).replaceChildren();
     if (!$('manualInput').value) say('這一頁還沒檢查，請重新整理');
     return;
   }
+  // 信箱、通訊軟體的網頁：不能只說「這是官方網站，網址是對的」，會讓人以為裡面的信也沒問題
+  let site = null;
+  try { const u = new URL(url); site = web && ['official', 'gov'].includes(v.level) ? globalThis.OUG_findMessageSite(u.hostname, u.pathname) : null; } catch { /* 沒有網址 */ }
+  const ad = web ? await send({ type: 'getAdapterStatus', tabId: tab.id }) : null;
+  if (site) v.messageSite = { name: site.name, kind: site.kind, ...(ad && ad.id === site.id ? { danger: ad.danger, caution: ad.caution } : {}) };
   $('current').replaceChildren(renderVerdict(v));
-  let host = '';
-  try { host = new URL(url).hostname; } catch { /* 沒有網址 */ }
-  if (!alive && (globalThis.OUG_MESSAGE_SITES || []).some((s) => s.host.test(host))) $('current').append(reloadNotice(tab, '這一頁的信和訊息還沒檢查。它是裝好（或更新）官網守門員以前就開著的。'));
+  if (broken) $('current').append(h('div', { class: 'notice', id: 'broken', style: 'margin-top:12px' }, [h('p', { text: '這個網頁現在打不開。如果是簡訊或 LINE 傳來的連結，不用再試，直接關掉。' })]));
+  else if (!alive && site) $('current').append(reloadNotice(tab, '這一頁的信和訊息還沒檢查。它是裝好（或更新）官網守門員以前就開著的。'));
   actionButtons(v, tab);
   moreMenu(v, tab);
-  // 簡訊、通訊軟體網頁版：告訴使用者這一頁的訊息有沒有在自動檢查
-  const ad = tab && /^https?:/i.test(url || '') ? await send({ type: 'getAdapterStatus', tabId: tab.id }) : null;
-  if (ad) {
+  // 簡訊、通訊軟體網頁版：告訴使用者這一頁的訊息有沒有在自動檢查（信箱沒有打開信的時候，讀不到內容是正常的）
+  if (ad && ad.kind !== 'mail') {
     $('current').append(h('div', {
       class: 'age-line' + (ad.found ? '' : ' new'),
       text: ad.found

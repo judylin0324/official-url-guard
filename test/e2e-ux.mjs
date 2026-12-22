@@ -1,5 +1,5 @@
 // 好不好用的測試：用真的滑鼠、鍵盤操作，確認一般人會走到的流程都走得通。
-// 認得的店、商店自己的彈出視窗、擋住與改回來、換新版本、關掉訊息警告、手機網頁。
+// 認得的網站、商店自己的彈出視窗、擋住與改回來、換新版本、信箱和簡訊畫面、打不開的網頁、歡迎頁。
 // 執行：node test/e2e-ux.mjs [截圖輸出資料夾]
 import { createRequire } from 'node:module';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -35,6 +35,7 @@ const PAGES = {
   'dialog-shop.com': html('結帳 - 彈窗小舖', `<main><p>購物車 訂單 運費</p></main><dialog id="d"><h1>結帳</h1>${FORM}</dialog><script>${PAY}document.getElementById('d').showModal();</script>`),
   'tw-parking-pay.com': html('臺北市停車管理工程處-停車費線上繳納', `<header>臺北市停車管理工程處</header><main><h1>停車費線上補繳</h1><p>您的停車費逾期未繳，請於今日內補繳。</p>${FORM}</main>`),
   'www.surveycake.com': html('活動報名', '<main><h1>活動報名</h1><p>請填寫姓名</p><input id="n"></main>'),
+  'mail.google.com': `<!doctype html><html><head><meta charset="utf-8"><title>收件匣</title></head><body><h2 class="hP">週末聚餐</h2><div class="adn ads"><span class="gD" email="friend@gmail.com" name="小美">小美</span><div class="a3s aiL">週六中午十二點在老地方吃飯，記得帶外套，晚上會變冷。</div></div></body></html>`,
   'messages.google.com': `<!doctype html><html><head><meta charset="utf-8"><title>Google 訊息</title></head><body><mws-conversation-container><mws-message-wrapper class="incoming"><mws-text-message-part id="sms"><div class="text-msg-content"><div class="text-msg">【監理服務網】您有一筆交通違規罰鍰逾期未繳，請於今日內至 <a href="https://mvdis-gov-tw.cc/pay">https://mvdis-gov-tw.cc/pay</a> 繳納，以免加重處罰。</div></div></mws-text-message-part></mws-message-wrapper></mws-conversation-container></body></html>`,
 };
 const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), 'oug-ux-')), {
@@ -45,6 +46,8 @@ await ctx.route('**/*', (route) => {
   const u = new URL(route.request().url());
   if (!/^https?:$/.test(u.protocol)) return route.continue();
   if (['raw.githubusercontent.com', 'data.moi.gov.tw', 'judylin0324.github.io', 'rdap.org'].includes(u.hostname)) return route.fulfill({ status: 404, body: '' });
+  if (u.hostname === 'dead-link.top') return route.abort('namenotresolved');
+  if (u.hostname === 'messages.google.com' && u.searchParams.has('friend')) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname].replace(/<mws-message-wrapper[\s\S]*<\/mws-message-wrapper>/, ['在忙嗎？我手機壞了，可以先幫我轉帳三萬到 808 0123456789012 嗎？明天還你', '晚上七點老地方見，記得帶外套喔，會變冷', '阿姨，我是小明，急用！幫我代付一萬二，明天一定還你，拜託了'].map((t, i) => `<mws-message-wrapper class="incoming"><mws-text-message-part id="m${i}"><div class="text-msg-content"><div class="text-msg">${t}</div></div></mws-text-message-part></mws-message-wrapper>`).join('')) });
   return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname] || html('模擬頁', '<main>模擬頁</main>') });
 });
 let sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
@@ -86,7 +89,7 @@ async function mouse(p, v) {
 const clearSession = () => sw.evaluate(async () => { await chrome.storage.session.remove(['submitOk', 'dismissed', 'dismissedMsgs']); });
 async function popupFor(p) { const q = await ctx.newPage(); await q.setViewportSize({ width: 400, height: 700 }); await q.goto(`chrome-extension://${id}/src/pages/popup.html?tabId=${await tabIdOf(p)}`); await settle(700); return q; }
 
-// ───── 認得的店 ─────
+// ───── 認得的網站 ─────
 await page.goto('https://handmade-goods.com/checkout');
 await settle();
 check('一般小店：提醒放在最下面，不蓋住店家的選單', await evalOn(page, byOug('bar'), 'function () { return this.getBoundingClientRect().top > innerHeight / 2; }') === true);
@@ -95,7 +98,7 @@ await page.screenshot({ path: path.join(SHOTS, 'ux-plain-shop.png') });
 await page.fill('#card', '4111111111111111');
 await mouse(page, 'known-shop');
 await settle(400);
-check('按「我認得這家店」後說明會怎樣、怎麼改回來', /不再提醒/.test(await toastText(page) || '') && /盾牌/.test(await toastText(page) || ''), await toastText(page) || '沒有訊息');
+check('按「我認得這個網站」後說明會怎樣、怎麼改回來', /不再提醒/.test(await toastText(page) || '') && /盾牌/.test(await toastText(page) || ''), await toastText(page) || '沒有訊息');
 await page.click('#pay');
 await settle(500);
 check('按完馬上付款，不會再問一次', (await page.title()) === 'PAID' && (await uiText(page, 'submit-guard')) === null);
@@ -104,11 +107,11 @@ await page.goto('https://handmade-goods.com/checkout');
 await settle();
 check('下次再來也不再提醒', (await uiText(page, 'bar')) === null);
 let pop = await popupFor(page);
-check('工具列視窗：寫「這是你認得的店」，不說它可疑', /這是你認得的店/.test(await pop.textContent('#current')) && !/可疑的地方，/.test(await pop.textContent('.verdict .title')));
+check('工具列視窗：寫「這是你認得的網站」，不說它可疑', /這是你認得的網站/.test(await pop.textContent('#current')) && !/可疑的地方，/.test(await pop.textContent('.verdict .title')));
 await pop.screenshot({ path: path.join(SHOTS, 'ux-popup-known-shop.png') });
 await Promise.all([pop.waitForEvent('close').catch(() => {}), pop.click('text=改回要提醒')]);
 await settle();
-check('按「改回要提醒」後，提醒真的回來', /我們不認識這家店/.test(await uiText(page, 'bar') || ''));
+check('按「改回要提醒」後，提醒真的回來', /我們不認識這個網站/.test(await uiText(page, 'bar') || ''));
 
 await page.goto('https://cover-shop.com/checkout');
 await settle();
@@ -237,6 +240,60 @@ const gone = await textOf(page, isMail);
 await page.reload();
 await settle(3000);
 check('聊天訊息的警告：關掉以後，重新整理也不再跳出來', chat !== null && gone === null && (await textOf(page, isMail)) === null);
+
+// ───── 信箱、簡訊畫面：網站是真的，不代表訊息是真的 ─────
+const badge = (p) => tabIdOf(p).then((t) => sw.evaluate(async (tabId) => ({ text: await chrome.action.getBadgeText({ tabId }), title: await chrome.action.getTitle({ tabId }) }), t));
+let mark = await badge(page);
+pop = await popupFor(page);
+let now = await pop.textContent('#current');
+check('簡訊畫面有詐騙：圖示和視窗都直接說，不亮綠色打勾', mark.text === '✕' && /有 1 則訊息很可能是詐騙/.test(now) && !/網址是對的/.test(now), `${mark.text}｜${now.replace(/\s+/g, ' ').slice(0, 80)}`);
+await pop.screenshot({ path: path.join(SHOTS, 'ux-popup-chat.png') });
+await pop.close();
+await page.goto('https://mail.google.com/mail/u/0/');
+await settle(3000);
+mark = await badge(page);
+pop = await popupFor(page);
+now = await pop.textContent('#current');
+check('Gmail：沒有可疑的信也不亮綠色打勾，提醒信可能是假的', mark.text === '' && /別人寄來的信可能是假的/.test(now) && !/網址是對的/.test(now), `「${mark.text}」${now.replace(/\s+/g, ' ').slice(0, 80)}`);
+await pop.screenshot({ path: path.join(SHOTS, 'ux-popup-gmail.png') });
+await pop.close();
+await clearSession();
+await page.goto('https://messages.google.com/web/conversations/2?friend=1');
+await settle(3500);
+const banners = await page.evaluate(() => [...document.querySelectorAll('mws-text-message-part')].map((x) => [x.getAttribute('data-oug-msg'), document.querySelectorAll('official-url-guard-chat').length]));
+const ask = await page.evaluate(() => { const r = document.querySelector('official-url-guard-chat')?.shadowRoot?.querySelector('.box'); return r ? r.innerText.replace(/\s+/g, ' ') : ''; });
+check('最新一則在跟你借錢：把話說清楚，不是只加外框；舊訊息只加外框', banners.map((x) => x[0]).join() === 'caution,,caution' && banners[0][1] === 1 && /聽到本人的聲音/.test(ask || ''), `${JSON.stringify(banners)} ${(ask || '').slice(0, 90)}`);
+await page.screenshot({ path: path.join(SHOTS, 'ux-chat-borrow.png') });
+
+// ───── 打不開的網頁 ─────
+await page.goto('https://dead-link.top/pay').catch(() => {});
+await settle(1200);
+const deadTab = await sw.evaluate(async () => (await chrome.tabs.query({})).find((t) => /dead-link/.test(t.url || t.pendingUrl || ''))?.id);
+pop = await ctx.newPage();
+await pop.goto(`chrome-extension://${id}/src/pages/popup.html?tabId=${deadTab}`);
+await settle(1200);
+now = await pop.textContent('#current');
+check('網頁打不開：說「直接關掉」，不叫人重新整理', /現在打不開/.test(now) && !/重新整理/.test(now), now.replace(/\s+/g, ' ').slice(0, 100));
+await pop.screenshot({ path: path.join(SHOTS, 'ux-popup-dead.png') });
+await pop.close();
+
+// ───── 安裝後的歡迎頁：試一次 ─────
+const wel = await ctx.newPage();
+await wel.goto(`chrome-extension://${id}/src/pages/welcome.html`);
+await wel.click('#tryBtn');
+await settle(700);
+check('歡迎頁：不改任何東西直接按，例子會被說是詐騙', /詐騙/.test(await wel.textContent('#tryResult')));
+const paste = (t) => wel.evaluate((x) => { const d = new DataTransfer(); d.setData('text/plain', x); document.getElementById('tryInput').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, t);
+await paste('媽，我今天晚點回家，不用等我吃飯');
+await settle(700);
+const mine = [await wel.inputValue('#tryInput'), await wel.textContent('#tryResult')];
+check('貼上自己的訊息：例子整個換掉，馬上檢查，不會被例子連累', mine[0] === '媽，我今天晚點回家，不用等我吃飯' && !/很可能是詐騙/.test(mine[1]) && mine[1].length > 5, mine[1].replace(/\s+/g, ' ').slice(0, 80));
+await wel.type('#tryInput', '嗎');
+check('改了內容，舊的結果就不再顯示', (await wel.textContent('#tryResult')) === '');
+await wel.reload();
+await wel.click('#tryInput');
+check('點一下框框，例子就清掉', (await wel.inputValue('#tryInput')) === '');
+await wel.close();
 
 // ───── 換成新版本 ─────
 const dev = await ctx.newPage();

@@ -69,8 +69,9 @@ export function messageVerdict(r) {
   if (r.noUrl) {
     if (r.topic === 'code') return { level: 'unknown', icon: '?', title: '這是驗證碼，誰都不要給', todo: '你正在登入或付款，才會收到驗證碼。不是你自己在操作，就是有人想用你的帳號：不要理他，打給那家公司或銀行（用卡片背面、帳單上的號碼）。' };
     if (r.topic === 'org') return { level: 'unknown', icon: '?', title: '看不出真假，先不要打訊息裡的電話', todo: '想確認，就打你原本就有的號碼（提款卡背面、帳單上的），或自己上它的官網查。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
+    if (r.topic === 'unreadable') return { level: 'unknown', icon: '?', title: '這段文字我們看不懂，沒辦法判斷', todo: '可能只複製到一小段，或是圖片、外文、亂碼。請回去把整則訊息重新複製一次。還是不行，先不要照做，打 165 問。' };
     if (r.topic === 'quiet') return { level: 'unknown', icon: '–', title: '沒有看到要你付錢或給資料的地方', todo: '裡面也沒有網址。之後如果要你轉帳、給驗證碼或加 LINE，先停下來，打 165 問。' };
-    return { level: 'unknown', icon: '?', title: '訊息裡沒有網址，看不出真假，先不要照做', todo: '說是你的家人朋友，就打你原本存的電話問他本人，不要打訊息裡的新號碼。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
+    return { level: 'unknown', icon: '?', title: '看不出真假，先不要照做', todo: '不要打訊息裡的電話。說是你的家人朋友，就打你原本存的電話問他本人；說是銀行或公司，就打卡片背面或帳單上的號碼。要你轉帳、給驗證碼、加 LINE 的，先打 165 問。' };
   }
   if (allOfficial) return { level: 'official', icon: '✓', title: '裡面的連結是官方網站', todo: '網址是真的，但訊息不一定是真的。要辦事，自己打開官網或 App 辦，不要打訊息裡的電話，也不要給人驗證碼。' };
   if (items.length && items.every((v) => v.ownShort)) return { level: 'unknown', icon: '?', title: `看起來是「${items[0].ownShort}」的短網址，但不能確定`, todo: `不用點連結。要繳費、查帳單或包裹，自己打開「${items[0].ownShort}」的 App 或官網就看得到。` };

@@ -42,8 +42,20 @@
     return [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), el.getAttribute('autocomplete'), el.className].filter(Boolean).join(' ');
   }
 
+  // 整頁被換掉時，MutationObserver 要等網頁的程式跑完才通知，網頁可以搶先掛上自己的監聽。所以在換頁的當下就先通知一次。
+  // 先寫入空字串：真的會整頁換掉時，這一下就換了；瀏覽器本來就會忽略的寫入（晚載入的廣告程式），照樣被忽略，不會弄壞網頁
+  const D = Document.prototype, relay = window.visualViewport;
+  const reopened = () => { try { relay.dispatchEvent(new Event('oug-reopen')); } catch { /* 舊版瀏覽器：靠下面的 MutationObserver */ } };
+  const { open: docOpen, write: docWrite } = D;
+  D.open = function open(...a) { const r = docOpen.apply(this, a); if (this === document && a.length < 3) reopened(); return r; };
+  for (const k of ['write', 'writeln']) {
+    const orig = D[k];
+    D[k] = { [k](...a) { if (this === document) { try { docWrite.call(this, ''); } catch { /* 網頁規定只能寫入檢查過的內容 */ } reopened(); } return orig.apply(this, a); } }[k];
+  }
+
   /** 網頁用 document.write() 重寫整頁時，監聽會被清掉：發現 <html> 換了就重掛（同一個函式重複掛只算一次） */
   function keepListening(attach) {
+    if (relay) relay.addEventListener('oug-reopen', attach);
     attach();
     let page = document.documentElement;
     new MutationObserver(() => {

@@ -87,7 +87,7 @@ const dirty = new Set(); // 正在編輯、還沒存的名單：別的地方改�
 /** 我設定過的網站：一個一個列出來，可以直接改回來 */
 async function renderMine() {
   const data = await chrome.storage.local.get(['userTrusted', 'userBlocked', 'knownShops']);
-  const groups = [['userTrusted', '不要檢查的網站（出現假的付款頁也不會警告）', '改回要檢查'], ['userBlocked', '都要擋住的網站', '不要再擋'], ['knownShops', '我認得的店（不再提醒）', '改回要提醒']]
+  const groups = [['userTrusted', '不要檢查的網站（出現假的付款頁也不會警告）', '改回要檢查'], ['userBlocked', '都要擋住的網站', '不要再擋'], ['knownShops', '我認得的網站（付錢時不再提醒）', '改回要提醒']]
     .filter(([k]) => (data[k] || []).length);
   $('mineBox').hidden = !groups.length && !mineTouched;
   $('mine').replaceChildren(...groups.flatMap(([key, title, undo]) => [

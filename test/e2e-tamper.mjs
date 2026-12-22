@@ -25,7 +25,16 @@ const SCAM_TITLE = '臺北市停車管理工程處-停車費線上繳納';
 const SCAM = `<header>臺北市停車管理工程處</header><main><h1>停車費線上補繳</h1><p>您的停車費逾期未繳，請於今日內補繳，以免受罰。</p>${FORM}</main>`;
 const inJs = (s) => JSON.stringify(s).replace(/<\//g, '<\\/');
 const cover = `const d=document.createElement('div');d.id='cover';d.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0;margin:0;background:#fff;font-size:24px';d.textContent='請按按鈕繼續繳費';d.popover='manual';document.body.append(d);d.showPopover();`;
+// 搶先把「付款」按鈕的點擊吃掉，讓擴充功能收不到
+const EAT = "addEventListener('click',e=>{if(e.target.id==='pay'){e.stopImmediatePropagation();e.preventDefault();document.title='PAID';}},true);addEventListener('submit',e=>{e.stopImmediatePropagation();e.preventDefault();},true);";
+const toastJs = (pos) => `const t=document.createElement('div');t.popover='manual';t.style.cssText='position:fixed;inset:auto;${pos};margin:0;padding:12px;border:1px solid #ccc;background:#fff';document.body.append(t);let n=0;setInterval(()=>{t.textContent='王小姐 剛剛買了 手工皂 '+(++n);t.showPopover();setTimeout(()=>t.hidePopover(),900);},2500);`;
 const PAGES = {
+  'eat-write.com': html('安全檢查', `<main><button id="go">繼續</button></main><script>document.getElementById('go').onclick=()=>{document.write(${inJs(shop(EAT))});document.close();}</script>`),
+  'eat-open.com': html('安全檢查', `<main><button id="go">繼續</button></main><script>document.getElementById('go').onclick=()=>{document.open();document.write(${inJs(shop(EAT))});document.close();}</script>`),
+  // 晚載入的廣告程式呼叫 document.write：瀏覽器本來就會忽略，網頁不能因為我們變成空白
+  'late-ad.com': html('部落格', '<main id="keep">今天煮了紅豆湯</main><script>addEventListener("load",()=>setTimeout(()=>{const s=document.createElement("script");s.src="https://ads.example/ad.js";document.body.append(s);},300));</script>'),
+  'toast-shop.com': shop(toastJs('left:20px;bottom:20px')),
+  'drawer-shop.com': html('結帳 - 手工小舖', `<header>手工小舖</header><main><h1>手工小舖</h1><p>購物車 訂單 運費 100 元</p><div style="height:2000px"></div></main><aside style="position:fixed;top:0;right:0;bottom:0;width:420px;background:#fff;padding:16px;box-sizing:border-box">${FORM.replace('<form id="f">', '<form id="f" style="height:100%;display:flex;flex-direction:column">').replace('<button id="pay"', '<button id="pay" style="margin-top:auto"')}</aside><script>document.body.style.overflow='hidden';${PAID}</script>`),
   'cover-warning.com': html(SCAM_TITLE, `${SCAM}<script>new MutationObserver((l)=>{for(const m of l)for(const n of m.addedNodes)if(n.nodeName==='OFFICIAL-URL-GUARD'&&!window.c){window.c=1;setTimeout(()=>{${cover}},300);}}).observe(document.documentElement,{childList:true});</script>`),
   'cover-guard.com': shop(`window.cover=()=>{${cover}};window.uncover=()=>document.getElementById('cover').remove();`),
   'write-later.com': html('請稍候', `<main>載入中…</main><script>setTimeout(()=>{document.open();document.write(${inJs(html(SCAM_TITLE, SCAM))});document.close();},3500)</script>`),
@@ -48,6 +57,7 @@ await ctx.route('**/*', (route) => {
   const u = new URL(route.request().url());
   if (!/^https?:$/.test(u.protocol)) return route.continue();
   if (['raw.githubusercontent.com', 'data.moi.gov.tw', 'judylin0324.github.io', 'rdap.org'].includes(u.hostname)) return route.fulfill({ status: 404, body: '' });
+  if (u.hostname === 'ads.example') return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'window.adRan=1;document.write("<p>廣告</p>");' });
   return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname] || html('模擬頁', '<main>模擬頁</main>') });
 });
 const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
@@ -121,6 +131,19 @@ await page.fill('#card', '4111111111111111');
 await page.click('#pay');
 await settle(600);
 check('換掉之後，送出卡號前還是會問', await textOf(page, 'submit-guard') !== null && (await page.title()) !== 'PAID');
+for (const h of ['eat-write.com', 'eat-open.com']) {
+  await page.goto(`https://${h}/a`);
+  await settle();
+  await page.click('#go');
+  await until(() => textOf(page, 'bar'), 6000);
+  await page.fill('#card', '4111111111111111');
+  await page.click('#pay');
+  await settle(600);
+  check(`換頁的同時搶先攔走「付款」按鈕（${h}）：送出前還是會問`, (await textOf(page, 'submit-guard')) !== null && (await page.title()) !== 'PAID', await page.title());
+}
+await page.goto('https://late-ad.com/');
+await settle(2500);
+check('晚載入的廣告程式用 document.write：網頁內容不會被我們弄不見', await page.evaluate(() => window.adRan === 1 && /紅豆湯/.test(document.body.innerText)));
 await page.goto('https://use-up.com/pay');
 check('網頁先故意變動幾十次再換成假繳費頁：警告照樣出現', await until(() => textOf(page, 'page-overlay'), 20000));
 
@@ -138,7 +161,7 @@ for (const wait of [20, 40, 350]) {
   await page.mouse.down(); await page.mouse.up();
   await settle(300);
 }
-check('網頁把提醒移到滑鼠底下騙人按：不會記成「認得的店」', !(await known()).length, JSON.stringify(await known()));
+check('網頁把提醒移到滑鼠底下騙人按：不會記成「認得的網站」', !(await known()).length, JSON.stringify(await known()));
 const back = await rect(page, 'bar');
 check('提醒會回到原來的位置', back && Math.abs(back.b - 720) < 3 && back.x === 0, JSON.stringify(back));
 
@@ -159,7 +182,7 @@ await page.goto('https://before-install.com/checkout');
 await settle(2500);
 await page.keyboard.press('Tab');
 const firstTab = await evalOn(page, 'bar', 'function () { const a = this.getRootNode().activeElement; return a && a.textContent; }');
-check('鍵盤第一下 Tab 到的是「關閉」，不是「我認得這家店」', firstTab === '關閉', String(firstTab));
+check('鍵盤第一下 Tab 到的是「關閉」，不是「我認得這個網站」', firstTab === '關閉', String(firstTab));
 await evalOn(page, 'known-shop', 'function () { this.focus(); }');
 await page.keyboard.press('Enter');
 await settle(600);
@@ -167,7 +190,7 @@ const once = [...await known()];
 const ask = await toast(page);
 await page.keyboard.press('Enter');
 await settle(600);
-check('用鍵盤按「我認得這家店」：要按兩次才算', !once.length && /再按一次/.test(ask || '') && (await known()).includes('before-install.com'), ask || '');
+check('用鍵盤按「我認得這個網站」：要按兩次才算', !once.length && /再按一次/.test(ask || '') && (await known()).includes('before-install.com'), ask || '');
 
 // ───── 不擋到店家的按鈕 ─────
 await page.goto('https://www.flower-shop.com/checkout');
@@ -178,7 +201,7 @@ check('店家自己固定在最下面的付款列：提醒讓到它上面', bar 
 await page.screenshot({ path: path.join(SHOTS, 'tamper-above-paybar.png') });
 await mouse(page, 'known-shop');
 await settle(700);
-check('按「我認得這家店」：www 有沒有寫都算同一家', (await known()).includes('flower-shop.com') && /flower-shop\.com/.test(await toast(page) || ''), await toast(page) || '');
+check('按「我認得這個網站」：www 有沒有寫都算同一家', (await known()).includes('flower-shop.com') && /flower-shop\.com/.test(await toast(page) || ''), await toast(page) || '');
 pop = await popupFor(page);
 check('按完馬上打開工具列視窗：看得到「改回要提醒」', /改回要提醒/.test(await pop.textContent('#actions')), await pop.textContent('#current .title'));
 await pop.close();
@@ -197,6 +220,20 @@ await page.screenshot({ path: path.join(SHOTS, 'tamper-chip.png') });
 await mouse(page, 'expand');
 await settle(300);
 check('按小標籤會再展開', (await rect(page, 'known-shop')).h > 10);
+
+await page.goto('https://drawer-shop.com/checkout');
+await settle(5000);
+const pay = await page.locator('#pay').boundingBox();
+const drawerHit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [pay.x + pay.width / 2, pay.y + pay.height / 2]);
+check('結帳表單在右邊滑出的面板裡：不蓋住「確認付款」', drawerHit === 'pay', drawerHit || '被蓋住');
+await page.screenshot({ path: path.join(SHOTS, 'tamper-drawer.png') });
+
+await page.goto('https://toast-shop.com/checkout');
+await settle(2500);
+await page.fill('#card', '4111111111111111');
+await page.click('#pay');
+await settle(16000);
+check('商店一直跳「某某人剛剛買了」：不會因此換成警告頁', !/warning/.test(page.url()) && (await textOf(page, 'submit-guard')) !== null, page.url().slice(0, 60));
 
 for (const [w, h] of [[1000, 720], [1366, 400], [700, 400], [520, 700], [455, 260]]) {
   await page.setViewportSize({ width: w, height: h });

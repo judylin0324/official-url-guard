@@ -15,10 +15,16 @@ export const LEVEL_INFO = {
   skip: { icon: '–', title: '這個頁面不用檢查' },
   invalid: { icon: '?', title: '看不懂這個網址' },
 };
-const PLAIN_SHOP = { icon: '!', title: '我們不認識這家店', todo: '一般小店大多這樣，不代表是詐騙。自己找到的店，確認過再買；從簡訊、LINE、廣告點進來的，先不要填卡號。' };
-const KNOWN_SHOP = { icon: '–', title: '這是你認得的店', todo: '你設定過不用再提醒。之後要是出現別的可疑地方，還是會警告你。' };
+const PLAIN_SHOP = { icon: '!', title: '我們不認識這個網站', todo: '一般小店大多這樣，不代表是詐騙。自己找到的，確認過再付錢；從簡訊、LINE、廣告點進來的，先不要填卡號。' };
+const KNOWN_SHOP = { icon: '–', title: '這是你認得的網站', todo: '你設定過不用再提醒。之後要是出現別的可疑地方，還是會警告你。' };
 const USER_BLOCKED = { icon: '–', title: '你設定過要擋住這個網站', todo: '所以我們沒有打開它。這不代表它是詐騙。', todoLink: '所以打開它的時候會先擋下來。這不代表它是詐騙。' };
-export const levelInfo = (v) => (v.userBlocked ? USER_BLOCKED : v.known ? KNOWN_SHOP : v.plainShop ? PLAIN_SHOP : LEVEL_INFO[v.level] || LEVEL_INFO.unknown);
+// 信箱、通訊軟體的網頁：網站是真的，信和訊息不一定
+const messageSiteInfo = ({ name, kind, danger = 0, caution = 0 }) => {
+  const thing = kind === 'mail' ? '信' : '訊息', n = danger || caution;
+  if (n) return { icon: danger ? '✕' : '!', cls: danger ? 'lv-danger' : 'lv-caution', title: `有 ${n} 則${thing}${danger ? '很可能是詐騙' : '有可疑的地方'}`, todo: `在畫面上用${danger ? '紅' : '橘'}色標出來了。先不要照著做，也不要點裡面的連結。` };
+  return { icon: '–', cls: 'lv-mine', title: `這裡是 ${name}`, todo: `網站是真的，但別人${kind === 'mail' ? '寄' : '傳'}來的${thing}可能是假的。有懷疑，就把內容貼到下面檢查。` };
+};
+export const levelInfo = (v) => (v.messageSite ? messageSiteInfo(v.messageSite) : v.userBlocked ? USER_BLOCKED : v.known ? KNOWN_SHOP : v.plainShop ? PLAIN_SHOP : LEVEL_INFO[v.level] || LEVEL_INFO.unknown);
 
 export function h(tag, attrs = {}, children = []) {
   const e = document.createElement(tag);
@@ -101,16 +107,16 @@ export function splitReasons(v, max = 2) {
  */
 export function renderVerdict(v, { context = 'page' } = {}) {
   const info = levelInfo(v);
-  const { first, rest } = v.userBlocked ? { first: [], rest: [] } : v.known || v.plainShop ? { first: [], rest: v.reasons.filter((r) => r.weight > 0) } : splitReasons(v);
+  const { first, rest } = v.messageSite || v.userBlocked ? { first: [], rest: [] } : v.known || v.plainShop ? { first: [], rest: v.reasons.filter((r) => r.weight > 0) } : splitReasons(v);
   const more = pageRows(v);
   const todo = context === 'item' ? null : context === 'link' && info.todoLink ? info.todoLink : info.todo;
   const mine = v.userBlocked || v.known;
-  const card = h('div', { class: `verdict ${mine ? 'lv-mine' : `lv-${v.level}`}` }, [
+  const card = h('div', { class: `verdict ${info.cls || (mine ? 'lv-mine' : `lv-${v.level}`)}` }, [
     h('div', { class: 'row' }, [
       h('div', { class: 'icon', 'aria-hidden': 'true', text: info.icon }),
       h('div', {}, [
         h('h2', { class: 'title', text: info.title }),
-        v.match ? h('div', { class: 'who', text: v.match.name }) : null,
+        v.match && !v.messageSite ? h('div', { class: 'who', text: v.match.name }) : null,
         v.host ? hostWithRegistrable(v) : null,
         realSite(v),
       ]),

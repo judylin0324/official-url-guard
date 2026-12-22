@@ -11,6 +11,7 @@ import { OFFICIAL_SITES, OFFICIAL_ASOF } from './data/official-sites.js';
 import { LIST_SOURCES, FEED } from './data/list-sources.js';
 import { issueUrl, PROJECT } from './data/project.js';
 import { warningTarget } from './lib/warning-target.js';
+import './adapters/message-sites.js'; // 放在 globalThis：OUG_findMessageSite
 import { validateRemoteOfficial } from './lib/remote-official.js';
 import { decodeQr } from './lib/qr.js';
 import { dhash, matchLogo, validateLogoDb } from './lib/image-hash.js';
@@ -228,7 +229,7 @@ async function rememberMailContext(items) {
   await chrome.storage.session.set({ mailContext });
 }
 
-// ───────── 使用者說「我認得這家店」的網站 ─────────
+// ───────── 使用者說「我認得這個網站」的網站 ─────────
 /** www.shop.tw 和 shop.tw 是同一家店 */
 const shopKey = (host) => String(host || '').toLowerCase().replace(/^www\./, '');
 async function isKnownShop(host) {
@@ -289,16 +290,33 @@ const BADGE = {
   unknown: { text: '', color: '#6e7781', label: '我們不認識這個網站（不代表有問題，也不代表安全）' },
 };
 
-/** 使用者說過「我認得這家店」的不再亮燈；一般小店的說法要和網頁上的提醒一致，不能一邊說可疑、一邊說不代表詐騙 */
+/** 使用者說過「我認得這個網站」的不再亮燈；一般小店的說法要和網頁上的提醒一致，不能一邊說可疑、一邊說不代表詐騙 */
 function badgeFor(v) {
-  if (v && v.known) return { text: '', color: '#6e7781', label: '這是你認得的店，付款時不再提醒' };
-  if (v && v.plainShop) return { ...BADGE.caution, label: '我們不認識這家店，不代表是詐騙' };
+  if (v && v.known) return { text: '', color: '#6e7781', label: '這是你認得的網站，付款時不再提醒' };
+  if (v && v.plainShop) return { ...BADGE.caution, label: '我們不認識這個網站，不代表是詐騙' };
   if (v && v.userBlocked) return { ...BADGE.danger, label: '你設定過要擋住這個網站' };
   return BADGE[v && v.level] || { text: '', color: '#6e7781', label: '' };
 }
 
+/**
+ * 信箱、通訊軟體的網頁：網站是真的，但裡面的信和訊息是別人寄來的。
+ * 不能亮綠色 ✓，不然看到詐騙信的人會以為「檢查過了，沒問題」。
+ */
+function messageSiteOf(v) {
+  if (!v || !['official', 'gov'].includes(v.level)) return null;
+  try { const u = new URL(v.url); return globalThis.OUG_findMessageSite(u.hostname, u.pathname); } catch { return null; }
+}
+async function messageBadge(tabId, site) {
+  const key = 'adapter:' + tabId;
+  const ad = (await chrome.storage.session.get(key))[key];
+  const n = ad && ad.id === site.id ? ad.danger + ad.caution : 0;
+  if (n) return { ...(ad.danger ? BADGE.danger : BADGE.caution), label: `這個畫面上有${site.kind === 'mail' ? '信' : '訊息'}${ad.danger ? '很可能是詐騙' : '有可疑的地方'}，先不要照做` };
+  return { text: '', color: '#6e7781', label: `${site.name}：網站是真的，但別人${site.kind === 'mail' ? '寄來的信' : '傳來的訊息'}可能是假的` };
+}
+
 async function setBadge(tabId, verdict) {
-  const b = badgeFor(verdict);
+  const site = messageSiteOf(verdict);
+  const b = site ? await messageBadge(tabId, site) : badgeFor(verdict);
   try {
     await chrome.action.setBadgeText({ tabId, text: b.text });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: b.color });
@@ -1008,7 +1026,7 @@ async function handle(msg, sender) {
         const { dismissedMsgs = [] } = await chrome.storage.session.get('dismissedMsgs');
         r.dismissed = dismissedMsgs.includes(String(msg.key));
       }
-      // 寄件人是「我認得的店」、連結也都是它的：語氣改成請你確認訂單（寄件人可以造假，所以還是要提醒）
+      // 寄件人是「我認得的網站」、連結也都是它的：語氣改成請你確認訂單（寄件人可以造假，所以還是要提醒）
       if (r.overall === 'caution' && msg.sender && !(r.worst && r.worst.impersonating)) {
         const { knownShops = [] } = await chrome.storage.local.get('knownShops');
         const shops = new Set(knownShops.map((x) => parseHost(x).registrable));
@@ -1086,7 +1104,7 @@ async function handle(msg, sender) {
       verdict.shared = base.shared;
       verdict.noTrust = base.noTrust;
       const { dismissed = {}, submitOk = {} } = await chrome.storage.session.get(['dismissed', 'submitOk']);
-      // 使用者說過「我認得這家店」：不再提醒；一旦出現別的可疑線索，照樣警告
+      // 使用者說過「我認得這個網站」：不再提醒；一旦出現別的可疑線索，照樣警告
       const mild = isMild(verdict);
       verdict.known = mild && (await isKnownShop(verdict.host));
       if (tabId != null) {
@@ -1096,7 +1114,7 @@ async function handle(msg, sender) {
           await setBadge(tabId, verdict);
         }
       }
-      // 'plain'＝在「我們不認識這家店」這種溫和提醒時關掉或確認的；之後查到別的可疑線索，那一次就不算數
+      // 'plain'＝在「我們不認識這個網站」這種溫和提醒時關掉或確認的；之後查到別的可疑線索，那一次就不算數
       const still = (x) => x === 'all' || (x === 'plain' && mild);
       // 要錢或要密碼、卻找不到自稱機構：可以請裝置端 AI 再讀一次
       const aiEligible = Boolean(st.settings.aiAssist !== false && !msg.signals.ai && verdict.page && (verdict.page.asks.length || verdict.page.creds.length)
@@ -1124,7 +1142,8 @@ async function handle(msg, sender) {
     case 'adapterStatus': {
       // 簡訊／通訊軟體網頁版：記下這個分頁找到幾則訊息，工具列視窗用來顯示「有沒有在自動檢查」
       if (sender.tab) {
-        await chrome.storage.session.set({ ['adapter:' + sender.tab.id]: { id: String(msg.id || ''), name: String(msg.name || ''), found: Number(msg.found) || 0, host: parseHost(new URL(sender.tab.url).hostname).host, at: Date.now() } });
+        await chrome.storage.session.set({ ['adapter:' + sender.tab.id]: { id: String(msg.id || ''), name: String(msg.name || ''), kind: msg.kind === 'mail' ? 'mail' : 'chat', found: Number(msg.found) || 0, danger: Number(msg.danger) || 0, caution: Number(msg.caution) || 0, host: parseHost(new URL(sender.tab.url).hostname).host, at: Date.now() } });
+        await setBadge(sender.tab.id, await assess(sender.tab.url));
       }
       return { ok: true };
     }

@@ -99,9 +99,20 @@ test('LINE 機器人：轉傳假監理站簡訊 → 危險卡片，有通報、�
   assert.ok(msgs[msgs.length - 1].quickReply.items.length >= 3, '最後一則訊息附快速回覆');
 });
 
+test('LINE 機器人：只問「這是詐騙嗎」不能拿問話去檢查；共用網站通報到那一頁；內部網址不說沒問題', async () => {
+  const e = env();
+  for (const q of ['這是詐騙嗎', '可以點嗎？', '這個是真的嗎']) assert.match(textsOf(await send(textEvent(q), e)), /我看不到你說的是哪一則/, q);
+  for (const q of ['守門員 這是詐騙嗎', '守門員 檢查上面那則']) assert.match(textsOf(await send(textEvent(q, group()), e)), /我看不到你說的是哪一則/, q);
+  assert.doesNotMatch(textsOf(await send(textEvent('您的網路銀行帳戶異常，請立即至 http://192.168.1.5/login 驗證'), e)), /沒有發現問題/);
+  const form = await send(textEvent('https://docs.google.com/forms/d/e/1FAIpQLSc0000000000000000000000/viewform 填寫領取普發現金'), e);
+  const share = decodeURIComponent(JSON.stringify(form).match(/R\/share\?text=([^"]+)/)[1]);
+  assert.match(share, /不是整個網站/);
+  assert.match(share, /docs\[\.\]google\[\.\]com\/1FAIp/);
+});
+
 test('LINE 機器人：一般訊息、官方網址、說明與隱私指令', async () => {
   const e = env();
-  assert.match(textsOf(await send(textEvent('媽，我今天會晚一點回家，晚餐不用等我'), e)), /沒有網址，我沒辦法判斷真假/);
+  assert.match(textsOf(await send(textEvent('媽，我今天會晚一點回家，晚餐不用等我'), e)), /沒有看到要你付錢或給資料的地方/);
   const official = await send(textEvent('本期統一發票中獎號碼已公布，請到 https://www.einvoice.nat.gov.tw/ 查詢。'), e);
   assert.match(textsOf(official), /✓ (官方網站|政府或學校的網站)/);
   assert.ok(!actionsOf(official).some((a) => a.type === 'postback' && /k=scam/.test(a.data)), '官方網站不顯示通報按鈕');

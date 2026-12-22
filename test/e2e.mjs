@@ -320,7 +320,7 @@ async function uiClick(p, value) {
   await r.cdp.detach();
   return true;
 }
-/** 用真的滑鼠去按（「我認得這家店」只接受真的點擊） */
+/** 用真的滑鼠去按（「我認得這個網站」只接受真的點擊） */
 async function uiMouse(p, value) {
   const r = await uiFind(p, value);
   if (!r) return false;
@@ -553,7 +553,7 @@ await sw.evaluate(async () => { await chrome.storage.session.remove(['submitOk',
 await page.goto('https://handmade-goods.com/checkout');
 await settle();
 const barShop = (await uiText(page, 'bar')) || '';
-check('一般小店的提醒不說它是詐騙，並有「我認得這家店」', /我們不認識這家店/.test(barShop) && /不代表是詐騙/.test(barShop) && /我認得這家店/.test(barShop), barShop.slice(0, 60));
+check('一般小店的提醒不說它是詐騙，並有「我認得這個網站」', /我們不認識這個網站/.test(barShop) && /不代表是詐騙/.test(barShop) && /我認得這個網站/.test(barShop), barShop.slice(0, 60));
 await page.click('#card');
 await page.keyboard.type('4111111111111111', { delay: 10 });
 await settle(1500);
@@ -569,7 +569,7 @@ await settle(500);
 await sw.evaluate(async () => { await chrome.storage.session.remove(['submitOk', 'dismissed']); });
 await page.goto('https://handmade-goods.com/checkout');
 await settle();
-check('按過「我認得這家店」後，下次不再提醒', (await uiText(page, 'bar')) === null);
+check('按過「我認得這個網站」後，下次不再提醒', (await uiText(page, 'bar')) === null);
 await sw.evaluate(async () => { await chrome.storage.local.remove('knownShops'); });
 
 // 13e. 正規金流：刷卡欄位在 TapPay 的 iframe 裡

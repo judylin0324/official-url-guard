@@ -22,6 +22,8 @@
     for (const type of ['click', 'submit', 'input', 'focusin']) window.addEventListener(type, onEvent, true);
   }
   attach();
+  // 網頁用 document.write 整頁換掉的那一刻，page-watch.js 會通知（這個物件的監聽不會被清掉）
+  if (window.visualViewport) window.visualViewport.addEventListener('oug-reopen', attach);
   let page = document.documentElement;
   new MutationObserver(() => {
     if (!document.documentElement || document.documentElement === page) return;

@@ -7,7 +7,7 @@ name: LINE 機器人部署
 on:
   push:
     branches: [main]
-    paths: ['line-bot/**', 'src/lib/**', 'src/data/official-sites.js', 'src/data/project.js', 'src/data/payment-data.js', 'src/data/risk-data.js', 'src/data/label-model.js', 'tools/build-line-bot.mjs', '.github/workflows/line-bot.yml']
+    paths: ['line-bot/**', 'src/lib/**', 'src/data/official-sites.js', 'src/data/project.js', 'src/data/payment-data.js', 'src/data/risk-data.js', 'src/data/label-model.js', 'src/data/handouts.js', 'src/data/known-fakes.js', 'tools/build-line-bot.mjs', '.github/workflows/line-bot.yml']
   workflow_run:
     workflows: ['每日涉詐清單彙整']
     types: [completed]

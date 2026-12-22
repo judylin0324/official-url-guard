@@ -571,7 +571,7 @@
   }
 
   /** 誰在說話：詐騙網頁也常畫假警告，所以先說清楚這是使用者自己裝的工具 */
-  // 提醒列不能放綠色打勾：有人會以為那代表「這家店沒問題」。改放問號或驚嘆號
+  // 提醒列不能放綠色打勾：有人會以為那代表「這個網站沒問題」。改放問號或驚嘆號
   function shieldIcon(mark = '', color = '#1a7f37') {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -682,13 +682,13 @@
   /**
    * 盯著警告：詐騙網頁可能刪掉它、縮小它，或用 <dialog>、popover 蓋在它上面。
    * 發現看不到了，就改由背景把整個分頁換成擴充功能自己的警告頁，那一頁網頁碰不到。
-   * soft＝目前只是「不認識這家店」：商店自己的小視窗也可能剛好跳出來，先把警告重新疊到最上面，試三次還是被蓋才換頁。
+   * soft＝目前只是「不認識這個網站」：商店自己的小視窗也可能剛好跳出來，先把警告重新疊到最上面，試三次還是被蓋才換頁。
    * 回傳的函式：警告現在是不是整個看得到（按「繼續」這類按鈕之前要先確認）。
    */
   function watchOverlay(overlay, { soft = () => false } = {}) {
     const home = overlay.parentNode;
     const seen = clearlyVisible(overlay.querySelector('.card'));
-    let bad = 0, raised = 0;
+    let bad = 0, raised = 0, raises = [];
     const intact = () => {
       const host = root.host;
       if (!host.isConnected || !seen()) return false;
@@ -696,15 +696,33 @@
       if (cs.display === 'none' || cs.visibility !== 'visible' || Number(cs.opacity) < 0.95 || cs.pointerEvents === 'none') return false;
       if ([cs.clipPath, cs.transform, cs.filter, cs.scale, cs.maskImage].some((x) => x && x !== 'none')) return false;
       const w = window.innerWidth, h = window.innerHeight;
-      return [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]].every(([x, y]) => document.elementFromPoint(w * x, h * y) === host);
+      const ours = ([x, y]) => document.elementFromPoint(w * x, h * y) === host;
+      const corners = [[0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]].filter(ours).length;
+      // 一般小店：角落跳出「某某人剛剛買了」很常見，沒有壓到確認畫面（上面的 seen）就不算蓋住
+      return ours([0.5, 0.5]) && corners >= (soft() ? 3 : 4);
+    };
+    // 商店自己的小通知（「某某人剛剛買了」）：瀏覽器內建的 popover 帶著一層看不見的滿版背景，會被當成蓋住了。
+    // 沒有壓到確認畫面的不算故意，但還是重新疊到最上面，按鈕才按得到。
+    const onlyToast = () => {
+      const open = [...document.querySelectorAll(':popover-open')], card = overlay.querySelector('.card').getBoundingClientRect();
+      if (!open.length || document.querySelector('dialog:modal')) return false;
+      return open.every((p) => {
+        const back = getComputedStyle(p, '::backdrop'), parts = [p, ...p.querySelectorAll('*')];
+        return back.backgroundColor === 'rgba(0, 0, 0, 0)' && back.backgroundImage === 'none' && parts.length < 60
+          && parts.every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.right <= card.left || r.left >= card.right || r.bottom <= card.top || r.top >= card.bottom; });
+      });
     };
     const timer = setInterval(() => {
       if (overlay.parentNode !== home) { clearInterval(timer); return; } // 使用者自己關掉的
       if (reporting || document.hidden || !window.innerWidth || !window.innerHeight) return;
       bad = intact() ? 0 : bad + 1;
       if (bad < 2) return;
-      if (allowedHere || (soft() && raised < 3)) {
-        if (raised++ > 20) { clearInterval(timer); return; }
+      const now = Date.now();
+      raises = raises.filter((t) => now - t < 10000);
+      const toastOnly = soft() && onlyToast();
+      if (allowedHere || toastOnly || (soft() && raises.length < 3)) {
+        if (!toastOnly) raises.push(now);
+        if (allowedHere && raised++ > 20) { clearInterval(timer); return; }
         bad = -2; // 重新疊上去之後，等偵測更新
         if (overlay.isConnected && overlay.open) overlay.close();
         reopen(overlay);
@@ -751,7 +769,7 @@
         ]),
         el('div', { class: 'body' }, [
           el('div', { class: 'btns' }, [
-            el('button', { class: 'primary', 'data-oug': 'leave', text: '離開這個網頁', on: { click: () => send({ type: 'leave' }) } }),
+            el('button', { class: 'primary', 'data-oug': 'leave', text: '離開這個網頁', on: { click: async () => { const r = await send({ type: 'leave' }); if (!r) location.replace('about:blank'); } } }),
             imp && imp.url ? el('a', { class: 'btn official', href: imp.url, text: `到真的「${imp.name}」網站` }) : null,
           ]),
           rescueBlock(),
@@ -809,7 +827,7 @@
   }
 
   let barShown = false;
-  let barKind = null; // 'plain'＝我們不認識這家店；'warn'＝有可疑的地方
+  let barKind = null; // 'plain'＝我們不認識這個網站；'warn'＝有可疑的地方
   function showBar(v, proceeded = false) {
     if (barShown) return;
     barShown = true;
@@ -832,17 +850,18 @@
       el('div', { class: 'msg' }, red
         ? [el('b', { text: '官網守門員：這個網站很可能是詐騙。' }), '不要付錢、不要轉帳，也不要填任何資料。']
         : plainShop
-          ? [el('b', { text: '官網守門員：我們不認識這家店。' }), el('span', { class: 'long', text: '一般小店大多這樣，不代表是詐騙。自己找到的店，確認過再買；從簡訊、LINE、廣告點進來的，先不要填卡號。' }), el('span', { class: 'short', text: '不代表是詐騙，付錢前先確認。' })]
+          ? [el('b', { text: '官網守門員：我們不認識這個網站。' }), el('span', { class: 'long', text: '一般小店大多這樣，不代表是詐騙。自己找到的，確認過再付錢；從簡訊、LINE、廣告點進來的，先不要填卡號。' }), el('span', { class: 'short', text: '不代表是詐騙，付錢前先確認。' })]
           : [el('b', { text: '官網守門員：小心，這個網站有可疑的地方。' }), el('span', { class: 'long' }, [reason, ...(reason.includes(site) ? [] : ['現在的網站是 ', el('b', { text: site }), '。'])]), el('span', { class: 'short', text: '先不要付錢，也不要填資料。' })]),
       page.channels ? el('button', { class: 'outline', text: '真的要在哪裡繳？', on: { click: () => togglePanel(bar, channelsBlock(page.channels)) } }) : null,
       plainShop && !v.shared ? el('button', {
-        class: 'outline', 'data-oug': 'known-shop', text: '我認得這家店，不用再提醒',
+        class: 'outline', 'data-oug': 'known-shop', text: '我認得這個網站，不用再提醒',
         on: {
           click: async (e) => {
-            if (!e.isTrusted || !visible() || !steady()) { toast('還沒有記住這家店：剛才按鈕被蓋住或移動過。看清楚之後再按一次就好。'); return; }
+            if (!e.isTrusted || !visible() || !steady()) { toast('還沒有記住：剛才按鈕被蓋住或移動過。看清楚之後再按一次就好。'); return; }
             // 用鍵盤按的：再按一次才算，網頁可能叫人「按 Tab 再按 Enter」
-            if (e.detail === 0 && !(keyAt && Date.now() - keyAt > 400 && Date.now() - keyAt < 15000)) { keyAt = Date.now(); toast('要記住這家店，請再按一次 Enter。'); return; }
+            if (e.detail === 0 && !(keyAt && Date.now() - keyAt > 400 && Date.now() - keyAt < 15000)) { keyAt = Date.now(); toast('要記住這個網站，請再按一次 Enter。'); return; }
             const saved = await send({ type: 'knownShop', host: v.host });
+            if (!saved || !saved.ok) { toast('還沒有記住。官網守門員剛更新過，請按 F5 重新整理這一頁，再按一次。'); return; }
             knownOk = true;
             clearBar(true);
             toast(`好，以後在 ${(saved && saved.host) || site} 付款不再提醒。想改回來：按瀏覽器右上角的盾牌圖示。`);
@@ -854,7 +873,7 @@
         on: { click: () => togglePanel(bar, el('div', {}, [el('b', { text: `${v.registrable}：` }), ageNode(v, (res) => { if (res.days <= 90) recheck(); })])) },
       }) : null,
       plainShop ? null : el('button', { class: 'link', text: '通報這個網站', on: { click: () => report(v) } }),
-      plainShop ? el('button', { class: 'chip', 'data-oug': 'expand', text: '官網守門員：不認識這家店，按這裡看', on: { click: () => { placer.keepOpen(); bar.classList.remove('mini'); } } }) : null,
+      plainShop ? el('button', { class: 'chip', 'data-oug': 'expand', text: '官網守門員：不認識這個網站，按這裡看', on: { click: () => { placer.keepOpen(); bar.classList.remove('mini'); } } }) : null,
     ]);
     r.appendChild(bar);
     const known = bar.querySelector('[data-oug="known-shop"]');
@@ -866,7 +885,7 @@
   let barBottom = 0; // 最下面那一列目前佔到的高度，讓說明文字不要疊在上面
   /**
    * 放在最下面的提醒：店家自己也常在最下面放「去付款」。讓到它上面去；捲到底、或正好壓到要填的格子時，縮成一顆小標籤。
-   * 另外記住按鈕有沒有被移動過：網頁可以在人要按下去的那一刻，把「我認得這家店」移到滑鼠底下。
+   * 另外記住按鈕有沒有被移動過：網頁可以在人要按下去的那一刻，把「我認得這個網站」移到滑鼠底下。
    */
   function placeBar(bar, low, button) {
     const born = Date.now();
@@ -874,9 +893,17 @@
     const under = (e) => e !== root.host && e.closest && e.closest('button, a[href], input, select, textarea, label, [role="button"], [onclick]');
     const inTheWay = () => {
       const r = bar.getBoundingClientRect(), page = document.scrollingElement || document.documentElement;
-      if (page.scrollHeight - window.innerHeight - page.scrollTop > r.height + 8) return false; // 還能往下捲，捲過去就看得到
-      for (const y of [0.15, 0.5, 0.85]) for (let x = r.left + 20; x < r.right; x += 60) if (document.elementsFromPoint(x, r.top + r.height * y).some(under)) return true;
+      const more = page.scrollHeight - window.innerHeight - page.scrollTop > r.height + 8;
+      const pinned = (e) => { for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed' && a.getBoundingClientRect().height > window.innerHeight * 0.5) return true; return false; };
+      for (const y of [0.15, 0.5, 0.85]) for (let x = r.left + 20; x < r.right; x += 60) if (document.elementsFromPoint(x, r.top + r.height * y).some((e) => under(e) && (!more || pinned(e)))) return true;
       return false;
+    };
+    const clash = () => { const r = bar.getBoundingClientRect(); for (const y of [0.1, 0.5, 0.9]) for (let x = r.left + 4; x < r.right; x += 24) if (document.elementsFromPoint(x, r.top + r.height * y).some(under)) return true; return false; };
+    const dodge = () => { // 縮小後還是壓到按鈕：先換到右邊，右邊也壓到就先藏起來（付款前還是會問）
+      bar.style.left = ''; bar.style.right = ''; bar.style.visibility = '';
+      if (!clash()) return;
+      bar.style.left = 'auto'; bar.style.right = '8px';
+      if (clash()) bar.style.visibility = 'hidden';
     };
     const ownBottomBar = () => { // 店家固定在最下面的付款列有多高
       const w = window.innerWidth, h = window.innerHeight;
@@ -895,8 +922,9 @@
       if (!bar.isConnected || document.hidden) return;
       if (low) {
         const next = ownBottomBar();
-        if (next !== offset) { offset = next; bar.style.bottom = next ? `${next}px` : ''; }
+        if (next !== offset) { offset = next; bar.style.bottom = next ? `${next / (bar.currentCSSZoom || 1)}px` : ''; } // 網頁自己設了縮放：要換算回來
         if (autoMini && !panel && Date.now() - born > 3000 && inTheWay()) bar.classList.add('mini');
+        if (bar.classList.contains('mini')) dodge();
         barBottom = offset + bar.offsetHeight;
       }
       if (!button) return;
@@ -907,7 +935,12 @@
     const timer = setInterval(() => { if (bar.parentNode) tick(); else { clearInterval(timer); barBottom = 0; } }, 300);
     tick();
     return {
-      keepOpen: () => { autoMini = false; },
+      keepOpen: () => {
+        autoMini = false;
+        bar.style.left = ''; bar.style.right = ''; bar.style.visibility = '';
+        const back = (e) => { if (e.target === root.host || !bar.isConnected) return; window.removeEventListener('pointerdown', back, true); window.removeEventListener('wheel', back, true); autoMini = true; };
+        setTimeout(() => { window.addEventListener('pointerdown', back, true); window.addEventListener('wheel', back, true); }, 0);
+      },
       steady: () => {
         const before = spot;
         tick();
@@ -930,7 +963,7 @@
   /** keep＝使用者自己關掉的，同一頁不要再跳出來 */
   function clearBar(keep = false) {
     barShown = keep;
-    if (!keep) barKind = null; // 關掉的是「不認識這家店」：之後查到可疑的地方，還是要再提醒
+    if (!keep) barKind = null; // 關掉的是「不認識這個網站」：之後查到可疑的地方，還是要再提醒
     if (root) root.querySelectorAll('.bar, .panel').forEach((x) => x.remove());
     panel = null;
   }
@@ -1129,7 +1162,7 @@
       lastVerdict = v;
       allowedHere = Boolean(allowed);
       knownOk = Boolean(res.submitOk);
-      // 先前說「我們不認識這家店，不代表是詐騙」，後來查到可疑的地方：那句話要收回，換成真正的提醒
+      // 先前說「我們不認識這個網站，不代表是詐騙」，後來查到可疑的地方：那句話要收回，換成真正的提醒
       if (barKind === 'plain' && !v.plainShop && ['caution', 'danger'].includes(v.level)) clearBar();
       // 要你付款或輸入密碼的網頁，再比對網站圖示與 Logo 是不是抄官網的
       if (!logoChecked && v.page && (v.page.asks.length || v.page.creds.length) && v.level !== 'danger') checkLogos();
@@ -1225,6 +1258,7 @@
     if (!started) { start(); return; }
     startedAt = Date.now();
     checks = 0; textChecks = 0; lastKey = ''; lastPage = ''; lastFields = null;
+    if (submitOk || knownOk) Object.assign(typed, newTyped()); // 已經確認送出過：換上來的是「轉往付款」這類頁面，重新算
     submitOk = null;
     logoChecked = false; aiAsked = false;
     if (root) {
@@ -1480,10 +1514,23 @@
     }
   }
 
+  // 讓工具列圖示和視窗知道：這個畫面上有幾則訊息、幾則有問題。只傳數字，不傳內容
+  let lastStatus = null;
+  function reportMessages(site, found, marks) {
+    const danger = marks.filter((x) => x === 'danger').length, caution = marks.filter((x) => x === 'caution').length;
+    const status = [site.id, found, danger, caution].join(':');
+    if (status === lastStatus) return;
+    lastStatus = status;
+    send({ type: 'adapterStatus', id: site.id, name: site.name, kind: site.kind, found, danger, caution });
+  }
+
+  const mailLevel = new WeakMap(); // 信件內文 → 判斷結果
   async function checkMail() {
     if (!mailClient) return;
-    for (const body of [...document.querySelectorAll(mailClient.body)].slice(0, 10)) {
-      if (!isVisible(body)) continue;
+    const open = [...document.querySelectorAll(mailClient.body)].slice(0, 10).filter(isVisible);
+    const report = () => reportMessages(mailClient, open.length, open.map((x) => mailLevel.get(x)));
+    report();
+    for (const body of open) {
       const text = (body.innerText || '').slice(0, 8000);
       if (text.length < 20 || mailSeen.get(body) === text.length) continue;
       mailSeen.set(body, text.length);
@@ -1494,16 +1541,17 @@
       const head = [mailClient.subject(), sender ? `From: ${sender.name} <${sender.address}>` : ''].filter(Boolean).join('\n');
       const key = messageKey(JSON.stringify([head, text, links]));
       const r = await send({ type: 'assessEmail', text: `${head}\n${text}`, links, sender, key });
+      if (r) mailLevel.set(body, r.overall);
       if (!r || !r.overall || r.dismissed || body.previousElementSibling?.tagName === 'OFFICIAL-URL-GUARD-MAIL') continue;
       mailBanner(body, r, { key });
     }
+    report();
   }
   // 簡訊（Google 訊息網頁版）與通訊軟體網頁版：畫面上每一則對方傳來的訊息都檢查一次
   const chatSeen = new WeakMap(); // 訊息元素 → 已檢查過的內容（文字＋連結）
   const chatCache = new Map(); // 訊息內容（文字＋連結）→ 判斷結果（同樣的內容不重複送檢）
   const chatWarned = new WeakMap(); // 訊息元素 → 已跳過浮動警告的內容
   const LOOKS_LIKE_URL = /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/i;
-  let chatStatus = null;
   // 聊天網站會重複使用同一個元素顯示別的訊息：新內容沒問題時，要拿掉上一則留下的外框與說明
   function clearChatMark(el) {
     if (!el.hasAttribute('data-oug-msg')) return;
@@ -1514,14 +1562,10 @@
     const site = chatClient();
     if (!site) return;
     const all = outermost([...document.querySelectorAll(site.message)]);
-    const status = `${site.id}:${all.length}`;
-    if (status !== chatStatus) {
-      // 讓工具列視窗能顯示「這個網站的訊息有沒有在自動檢查」；找不到任何訊息時，可能是網站改版了
-      chatStatus = status;
-      send({ type: 'adapterStatus', id: site.id, name: site.name, found: all.length });
-    }
-    for (const el of all.slice(-40)) {
-      if (!isVisible(el) || (site.incoming && !site.incoming(el))) continue;
+    const report = () => reportMessages(site, all.length, all.map((x) => x.getAttribute('data-oug-msg')));
+    report(); // 找不到任何訊息時，可能是網站改版了：工具列視窗會說
+    const theirs = all.slice(-40).filter((el) => isVisible(el) && (!site.incoming || site.incoming(el)));
+    for (const el of theirs) {
       const text = (el.innerText || '').trim().slice(0, 4000);
       if (text.length < 8) { clearChatMark(el); continue; }
       const links = [...el.querySelectorAll('a[href]')].slice(0, 20).map((a) => a.href).filter((h) => /^https?:/i.test(h));
@@ -1542,12 +1586,15 @@
       el.setAttribute('data-oug-msg', r.overall);
       const reasons = [...(r.worst ? r.worst.reasons.filter((x) => x.weight > 0).map((x) => x.text) : []), ...r.messageNotes];
       el.title = `⚠ 官網守門員：${reasons.slice(0, 2).join('；') || '這則訊息有可疑的地方'}`;
-      // 朋友之間常互傳各種連結，只有「很可能是詐騙」才跳出浮動警告；「可疑」只在訊息上加橘色外框
-      if (r.overall === 'danger' && !r.dismissed && chatWarned.get(el) !== key) {
+      // 朋友之間常互傳各種連結，只有「很可能是詐騙」才跳出浮動警告；連結「可疑」只在訊息上加橘色外框。
+      // 例外：最新的一則在跟你要錢、要驗證碼。只有外框的話，不懂電腦的人看不出那是什麼意思
+      const asksMoney = r.overall === 'caution' && r.asksMoney && el === theirs[theirs.length - 1];
+      if ((r.overall === 'danger' || asksMoney) && !r.dismissed && chatWarned.get(el) !== key) {
         chatWarned.set(el, key);
         mailBanner(el, r, { chat: true, key: messageKey(key) });
       }
     }
+    report();
   }
 
   let mailTimer = null;

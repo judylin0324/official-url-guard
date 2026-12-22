@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildContext, assessMessage, assessPage, assessUrl } from '../src/lib/checker.js';
-import { messageVerdict } from '../src/lib/verdict.js';
+import { messageVerdict, isPlainShop } from '../src/lib/verdict.js';
 
 const ctx = buildContext();
 const now = new Date('2026-12-22T03:00:00Z');
+const msg = (text) => assessMessage(text, ctx, { now });
 const read = (text) => { const r = assessMessage(text, ctx, { now }); return { r, m: messageVerdict(r) }; };
 const mail = (name, address, link, text) => assessMessage(text, ctx, { now, links: [link], sender: { name, address } });
 
@@ -53,6 +54,74 @@ test('小店結帳頁列出配送方式、電子發票、附近停車場：不�
   // 換成包裹送不到、要補運費，就不是在賣東西
   assert.equal(checkout('中華郵政通知您：包裹配送失敗，請補繳運費 收件人 訂單', '中華郵政 重新配送').level, 'danger');
   assert.equal(checkout('中華郵政通知您：包裹因地址不詳無法投遞', '包裹查詢').level, 'danger');
+});
+
+test('捐款、補習班、駕訓班的繳費頁提到國稅局、教育局、監理所：不能說它假裝是政府', () => {
+  const page = (url, title, bodyText, fields = FORM) => assessPage({ title, bodyText, fields, headings: [title.split(' - ')[0]] }, ctx, assessUrl(url, ctx));
+  for (const [url, title, body, fields] of [
+    ['https://xinxin-elder.org.tw/donate', '愛心捐款 - 欣欣老人關懷協會', '感謝您的愛心。若要由本會代為上傳財政部國稅局電子申報系統，請務必填寫身分證字號。信用卡卡號 安全碼', { ...FORM, idNumber: true }],
+    ['https://www.littlesun.org.tw/donate', '線上捐款 - 小太陽兒童之家', '捐款收據可作為綜合所得稅列舉扣除額，本會將於每年二月將資料送財政部國稅局。信用卡卡號'],
+    ['https://www.abc-kids-english.com.tw/pay', 'ABC兒童美語 - 學費繳納', '本期學費 NT$8,000 臺北市政府教育局立案 北市教終字第 1234 號。信用卡卡號'],
+    ['https://www.drive-ok.com.tw/pay', '安全駕訓班 - 報名繳費', '學費 NT$12,000，結業後由監理所派員到場考照。信用卡卡號'],
+  ]) {
+    const v = page(url, title, body, fields);
+    assert.notEqual(v.level, 'danger', `${title}：${v.reasons.map((r) => r.text).join('｜')}`);
+    assert.equal(v.impersonating || null, null, title);
+  }
+  assert.equal(page('https://tax-back.org/pay', '捐款扣除額退稅', '國稅局通知您有捐款扣除額退稅待領，請填寫信用卡卡號以便入帳').level, 'danger');
+});
+
+test('訂房、點燈、捐款的刷卡頁：和一般小店一樣溫和提醒；冒名的不行', () => {
+  const plain = (title, bodyText, url = 'https://www.lanyang-hotel.com/pay') => isPlainShop(assessPage({ title, bodyText, fields: FORM, headings: [title.split(' - ')[0]] }, ctx, assessUrl(url, ctx)));
+  assert.ok(plain('線上訂房 - 蘭陽旅店', '入住 1/10 雙人房 NT$2,800 信用卡卡號'));
+  assert.ok(plain('線上點燈 - 福興宮', '光明燈 NT$500 信用卡卡號'));
+  assert.ok(plain('愛心捐款 - 毛小孩之家', '每月捐款 NT$300 信用卡卡號'));
+  assert.ok(!plain('賑災捐款', '衛生福利部賑災專戶 信用卡捐款 信用卡卡號'));
+  assert.ok(!plain('會員課程', '會員課程即將自動扣款，取消請輸入信用卡卡號'));
+});
+
+test('只騙帳號密碼的假 LINE、假臉書登入頁要警告；商店裡的快速登入不算', () => {
+  const page = (url, title, bodyText, fields) => assessPage({ title, bodyText, fields, headings: [title] }, ctx, assessUrl(url, ctx)).level;
+  assert.equal(page('https://member-line.app-check.net/vote', 'LINE 投票活動登入', '請以 LINE 帳號登入投票 電話 密碼 簡訊驗證碼', { password: true, otp: true }), 'danger');
+  assert.equal(page('https://account-help-center.com/', 'Facebook - 登入', '粉絲專頁違反社群守則，24 小時內將停用', { password: true }), 'danger');
+  assert.ok(!['danger', 'caution'].includes(page('https://www.haohaomai.com.tw/login', '會員登入 - 好好買', '帳號 密碼 或 LINE登入 Facebook登入', { password: true })));
+});
+
+test('銀行、電信自己的短網址：帳單簡訊提到「信用卡」不能說它冒充；要你輸入卡號的才算', () => {
+  for (const t of ['【國泰世華】您的12月信用卡帳單已出帳，應繳總額8,420元，明細請點 https://cathaybk.tw/a1b2c3', '【玉山銀行】您的信用卡12月電子帳單已寄出，查看 https://esun.co/Zk31a']) assert.equal(msg(t).overall, null, t);
+  assert.equal(msg('【國泰世華】您的信用卡異常，請輸入卡號與安全碼驗證 https://cathaybk.tw/a1b2c3').overall, 'danger');
+});
+
+test('叫你去 ATM 取消、寄提款卡、先繳保證金：附上真的官網也要提醒', () => {
+  for (const t of [
+    '【誠品】因系統遭駭，您的會員被升級為高級會員，每月自動扣款，請前往ATM取消設定，官網 https://www.eslite.com 可查',
+    '中華郵政：您的包裹含違禁品遭海關查扣，請配合調查，先繳納保證金並聯絡陳警官 https://www.post.gov.tw',
+    '【勞保局】您有一筆退休金差額未領，請將提款卡及存摺寄至承辦人處辦理 https://www.bli.gov.tw',
+    '您的健保卡異常使用，請速電 02-8752-1234 分機 9 辦理，逾期停卡',
+    '您中了統一發票雲端專屬獎百萬，請先繳所得稅2萬元 https://www.einvoice.nat.gov.tw',
+    '我們張老師每天在群組分享三檔強勢股，免費加入，加LINE：yuanta886 元大官網 https://www.yuanta.com.tw',
+  ]) assert.ok(['caution', 'danger'].includes(msg(t).overall), t);
+  for (const t of ['ATM不能解除分期付款，接到此類電話請掛斷並撥165', '提款機取消跨行存款手續費，詳見 https://www.post.gov.tw', '我在開會不方便接電話，晚點回你', '門號已完成停用申請，如有問題請撥 0800-123-456', '恭喜您中了統一發票四獎4000元，超過2000元將扣繳所得稅 https://www.einvoice.nat.gov.tw']) assert.equal(msg(t).overall, null, t);
+});
+
+test('沒有網址的訊息：要錢、要卡片的不能說「沒有看到要你付錢的地方」；看不懂的要說看不懂', () => {
+  const title = (t) => messageVerdict(msg(t)).title;
+  for (const t of ['阿嬤，我在外面出事了，對方要八萬才肯放我走，你先準備現金，等等有人去跟你拿', '在忙嗎？幫我去超商買三張MyCard，買好把序號拍給我', '您的存摺及金融卡因涉案須送鑑定，下午兩點書記官會到府上收取']) assert.doesNotMatch(title(t), /沒有看到/, t);
+  for (const t of ['\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD', '[照片]', '點我查看', 'Tài khoản của bạn đã bị khóa, vui lòng xác minh']) assert.match(title(t), /看不懂/, t);
+  for (const t of ['早安', '媽 我到高雄了，剛下高鐵，等等搭捷運回家', '謝謝老師', '千萬不要太累', '今天走了一萬步']) assert.match(title(t), /沒有看到/, t);
+});
+
+test('假親友借錢：國字數目、代付、代墊、代刷都要提醒；自家人的平常話不要', () => {
+  for (const t of ['阿姨，我是小明，急用！幫我代付一萬二，明天一定還你，拜託了', '可以先幫我付一下五千嗎', '幫我墊一下三千塊，晚點給你', '先轉三萬給我', '匯兩萬給我急用', '臨時缺五萬，可以幫忙嗎', '可以幫我刷卡買機票嗎 明天還你']) {
+    const r = msg(t);
+    assert.equal(r.overall, 'caution', t);
+    assert.ok(r.asksMoney, t);
+  }
+  for (const t of ['媽幫我代繳學費', '謝謝你幫我代付便當錢一百二，我等下給你', '我幫你代付了一百二，記得還我', '幫我買一杯咖啡', '團購我先幫大家代付了，每人三百', '老闆已經匯三萬給我了', '我昨天匯兩萬給我媽', '今天走了一萬步，還缺兩千步']) assert.equal(msg(t).overall, null, t);
+});
+
+test('網址用全形字、或「點」的前後加了空格：一樣抓得到', () => {
+  for (const t of ['您的停車費逾期 請至 ｈｔｔｐｓ：／／ｐａｙ－ｆｉｎｅ．ｔｏｐ／ａ 繳納', '您的停車費逾期 請至 pay-fine . top/parking 繳納']) assert.equal(msg(t).overall, 'danger', t);
 });
 
 test('網頁自己寫「官網守門員：這是官方網站」又跟你要卡號：直接判危險', () => {

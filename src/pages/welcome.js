@@ -23,8 +23,28 @@ if (chrome.action.onUserSettingsChanged) chrome.action.onUserSettingsChanged.add
 window.addEventListener('focus', renderPin);
 $('rescue').replaceChildren(rescueNode());
 
+// 框框裡先放一則例子。要貼自己的訊息時，例子要整個換掉：接在後面的話，正常的訊息也會被說成詐騙
+let demo = true;
+const box = $('tryInput');
+const clearResult = () => { $('tryResult').replaceChildren(); $('srStatus').textContent = ''; };
+const dropDemo = () => { if (!demo) return; demo = false; box.value = ''; clearResult(); };
+box.addEventListener('pointerdown', dropDemo);
+box.addEventListener('beforeinput', dropDemo);
+box.addEventListener('input', clearResult);
+box.addEventListener('paste', (e) => {
+  const cd = e.clipboardData;
+  const plain = cd ? cd.getData('text/plain') : '';
+  if (!plain) return;
+  e.preventDefault();
+  const lib = globalThis.OUG_hiddenLinks; // 從信件複製時，按鈕背後的連結也要一起檢查
+  const hidden = lib ? lib.hiddenLinksInHtml(cd.getData('text/html'), plain) : [];
+  demo = false;
+  box.value = hidden.length ? `${plain}\n${hidden.map((x) => `〔隱藏連結〕 ${x}`).join('\n')}` : plain;
+  $('tryBtn').click();
+});
+
 $('tryBtn').addEventListener('click', async () => {
-  const text = $('tryInput').value.trim();
+  const text = box.value.trim();
   if (!text) { $('tryInput').focus(); return; }
   const r = await send({ type: 'assessMessage', text });
   const { nodes, verdict } = messageNodes(r);

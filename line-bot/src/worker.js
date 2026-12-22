@@ -45,6 +45,17 @@ const CMD = {
   thanks: /^(謝謝|感謝|謝啦|3q|thanks?|thank you|好|好的|ok|okay|收到|了解|嗨|你好|哈囉|hi|hello)$/i,
 };
 
+/**
+ * 只有問話、沒有內容：「這是詐騙嗎」「可以點嗎」，或引用別人的訊息再問。
+ * LINE 不會把被引用的那一則傳給機器人；拿這句問話去檢查，會回「沒有看到要你付錢的地方」，等於替詐騙背書。
+ */
+const ASKING = /詐騙|真的|假的|相信|能信|可信|可以點|能點|安全|有問題|這個|那個|[這那上][面]?[這那]?則|這封|訊息/;
+export function onlyAsking(text, quoted) {
+  if (URLISH.test(text)) return false;
+  const n = [...text.replace(/[\s\p{P}\p{S}]/gu, '')].length;
+  return quoted ? n <= 20 : n <= 12 && ASKING.test(text);
+}
+
 /** 這個 Worker 的設定，給訊息內容用 */
 const opts = (env) => ({ botUrl: env.BOT_ADD_URL || '', imageQr: env.IMAGE_QR === 'on' });
 /** 群組裡不顯示快速回覆（每個人都會看到） */
@@ -63,6 +74,7 @@ async function handleText(event, env) {
     const pay = text.trim().replace(/[?？!！。\s]+$/, '').match(PAYOUT_CMD);
     if (pay) return M.handoutMessages(lookupHandouts(pay[1] || ''));
     if (isCmd(text, CMD.thanks)) return M.withQuickReply([{ type: 'text', text: '不客氣！收到可疑的簡訊或訊息，隨時轉傳給我檢查。' }]);
+    if (onlyAsking(text, event.message.quotedMessageId)) return M.askForContentMessages(false);
     const r = await checkText(text);
     return M.resultMessages(r, opts(env));
   }
@@ -85,6 +97,7 @@ async function handleText(event, env) {
     if (isCmd(rest, CMD.privacy)) return noQuick(M.privacyMessages());
     const pay = rest.replace(/[?？!！。\s]+$/, '').match(PAYOUT_CMD);
     if (pay) return noQuick(M.handoutMessages(lookupHandouts(pay[1] || '')));
+    if (onlyAsking(rest, event.message.quotedMessageId)) return M.askForContentMessages(true);
     const target = rest.replace(/^(檢查|查|幫我看|看看)\s*/, '');
     if (!target) return [{ type: 'text', text: '請在「守門員 檢查」後面貼上訊息或網址。' }];
     return noQuick(M.resultMessages(await checkText(target), opts(env)));
@@ -126,7 +139,7 @@ async function handlePostback(event, env) {
       const v = checkUrl(url, p.get('c') || '');
       if (v.level === 'invalid') return fix([{ type: 'text', text: '這個網址看不懂，沒辦法通報。' }]);
       const userKey = await hashId(env.LINE_CHANNEL_SECRET, src.userId || src.groupId || src.roomId || '');
-      const domain = v.registrable || v.host;
+      const domain = M.placeOf(v).key; // Google 表單這種共用網站，要記到那一頁
       const res = await recordReport(env, { kind, url: v.url, domain, level: v.level, userKey });
       return fix(M.reportReceived(kind, v, res));
     }

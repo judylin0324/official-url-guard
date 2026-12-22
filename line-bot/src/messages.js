@@ -3,6 +3,7 @@
 // Flex 按鈕文字 40 字、快速回覆按鈕 20 字且最多 13 個、postback data 300 字、複製文字 1000 字。
 import { PROJECT, publicUrl } from '../../src/data/project.js';
 import { messageVerdict } from '../../src/lib/verdict.js';
+import { sharedKey } from '../../src/lib/checker.js';
 
 export const REPORT_URL = 'https://fraudbuster.digiat.org.tw/accessibility/index';
 export const PRIVACY_URL = PROJECT.pages + 'privacy.html#line';
@@ -38,9 +39,21 @@ export function packData(a, k, url, claim = '') {
   return make().slice(0, 300);
 }
 
+/**
+ * 通報、轉告時要說的是「哪一個」：一般詐騙網站說網址名稱；放在 Google 表單、臉書、LINE 這種很多人共用的網站上，
+ * 要說到那一頁，不能說整個 google.com 是詐騙。key 也用來記錄和分辨重複通報。
+ */
+export function placeOf(v) {
+  let page = '';
+  try { const u = new URL(v.url); page = (u.hostname + u.pathname).replace(/\/+$/, ''); } catch { /* 沒有網址 */ }
+  const shared = sharedKey(v.url) || (['platform', 'official', 'gov'].includes(v.level) || v.openPlace ? page : '');
+  return shared ? { shared: true, key: clip(shared, 200) } : { shared: false, key: v.registrable || v.host || '' };
+}
+
 /** 正式通報用的文字（貼到網詐通報查詢網；最多 1000 字） */
 export function reportText(v) {
-  const lines = ['【可疑詐騙網址通報】', `網址：${publicUrl(v.url)}`, `真正的網站：${v.registrable || v.host}`];
+  const lines = ['【可疑詐騙網址通報】', `網址：${publicUrl(v.url)}`];
+  if (!placeOf(v).shared) lines.push(`真正的網站：${v.registrable || v.host}`);
   lines.push(`發現時間：${new Date().toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei' })}`);
   if (v.via) lines.push(`來源短網址：${v.via}`);
   if (v.impersonating) lines.push(`疑似冒充：${v.impersonating.name}${v.impersonating.domain ? `（官方網址為 ${v.impersonating.domain}）` : ''}`);
@@ -55,8 +68,9 @@ export function shareText(v, botUrl) {
   const imp = v.impersonating;
   const lines = [
     `⚠ 提醒你：這個網址${v.level === 'danger' ? '很可能是詐騙' : '有可疑的地方'}${imp ? `（冒充「${imp.name}」）` : ''}，請不要點開、不要輸入任何資料。`,
-    `可疑網址：${defang(v.registrable || v.host)}`,
+    `可疑網址：${defang(clip(placeOf(v).key, 80))}`,
   ];
+  if (placeOf(v).shared) lines.push(`（這是別人放在 ${defang(v.registrable || v.host)} 上的網頁，有問題的是這一頁，不是整個網站。）`);
   if (imp && imp.domain) lines.push(`真正的官方網址：${imp.domain}`);
   lines.push('有疑問請撥 165 反詐騙專線。');
   lines.push(botUrl ? `（官網守門員 LINE 機器人檢查結果。加好友就能檢查可疑訊息：${botUrl}）` : '（官網守門員 LINE 機器人檢查結果）');
@@ -73,7 +87,7 @@ export function verdictBubble(v, { botUrl = '' } = {}) {
   body.push({ type: 'box', layout: 'vertical', spacing: 'xs', contents: [
     t('網址', { size: 'xs', color: '#6B7280' }),
     t(host, { size: 'md', weight: 'bold', color: '#111827' }),
-    ...(v.registrable && host !== v.registrable && host.endsWith(v.registrable) ? [t(`其實會連到「${v.registrable}」`, { size: 'xs', color: '#6B7280' })] : []),
+    ...(v.registrable && !['official', 'gov'].includes(level) && host !== v.registrable && host !== `www.${v.registrable}` && host.endsWith(v.registrable) ? [t(`其實會連到「${v.registrable}」`, { size: 'xs', color: '#6B7280' })] : []),
   ] });
   if (v.match && ['official', 'gov'].includes(level)) body.push(t(v.match.name, { size: 'sm', color: '#2E7D32', weight: 'bold' }));
   if (imp && WARN.has(level)) {
@@ -155,7 +169,7 @@ export function resultMessages(r, { botUrl = '' } = {}) {
   }
   // 提到政府發錢，但連結沒有問題或沒有連結：附上正確管道
   if (r.handout && !r.items.some((v) => WARN.has(v.level))) out.push({ type: 'text', text: clip(`${r.handout.topic}的正確管道：\n${r.handout.items.map((it) => `・${it.name}${it.url ? ` ${it.url}` : ''}`).join('\n')}`, 2000) });
-  if (!out.length) out.push({ type: 'text', text: '檢查完成，沒有發現問題。' });
+  if (!out.length) { const m = messageVerdict(r); out.push({ type: 'text', text: `${m.title}。\n\n${m.todo}` }); } // 查不出來時不能說「沒有發現問題」
   return withQuickReply(out.slice(0, 5));
 }
 
@@ -178,9 +192,15 @@ export function groupWarning(r, { quoteToken, botUrl = '' } = {}) {
   return msgs;
 }
 
+/** 只問「這是詐騙嗎？」，沒有貼內容：機器人看不到別人的那一則，不能拿這句問話去檢查 */
+export function askForContentMessages(inGroup) {
+  const text = `我看不到你說的是哪一則。還沒確認以前，先不要點，也不要照做。\n\n請把那則訊息整段複製，${inGroup ? '貼在「守門員 檢查」後面' : '貼上來或轉傳給我'}。急的話，打 165 問。`;
+  return inGroup ? [{ type: 'text', text }] : withQuickReply([{ type: 'text', text }]);
+}
+
 /** 按下「通報這個網址」之後：記錄結果＋兩步完成正式通報 */
 export function reportReceived(kind, v, { stored, duplicate }) {
-  const host = v.registrable || v.host || '';
+  const host = clip(placeOf(v).key, 80);
   if (kind === 'fp') {
     return withQuickReply([{ type: 'text', text: duplicate
       ? `你之前已經回報過「${host}」被擋錯了，謝謝！我們確認後會修正。`
