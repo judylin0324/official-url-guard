@@ -34,6 +34,7 @@ export const LOCAL_GOVS = [
 ];
 
 // status：planned 規劃中（還沒通過）｜announced 已公告、還沒開始｜open 開放中｜closed 已結束
+//         ｜yearly 每年例行（電廠、工業區回饋金），不是普發，日期由公所決定
 //         ｜void 只是提案或政見、沒有核定，根本領不到（詐騙很愛拿這種新聞來騙人）
 // notBefore：在這一天之前「不可能」已經開放，早於這天還叫你登記的一定是假的。寧可寫早一點。
 //            過了這天而資料沒更新，畫面會改成「請到官網確認」，不會再說「還沒開放」。
@@ -99,11 +100,11 @@ export const HANDOUTS = {
     },
     {
       id: 'toucheng-3000', scope: 'local', place: '頭城鎮', county: '宜蘭縣', issuer: '頭城鎮公所', office: '宜蘭縣頭城鎮公所', officeSite: 'toucheng.e-land.gov.tw',
-      title: '宜蘭縣頭城鎮 每人 3,000 元', amount: 3000, status: 'open', confirmed: false,
-      site: null, closes: '2027-01-31',
-      when: '一般鎮民集中發放到 2026/11/1，還沒領的請直接問公所能不能補領；新生兒到 2027/1/31（依新聞報導）',
-      how: '到鎮公所社會課臨櫃辦理。沒有網路登記',
-      sources: ['https://www.nownews.com/news/6902476', 'https://www.storm.mg/lifestyle/11192614'],
+      title: '宜蘭縣頭城鎮 每人 3,000 元', amount: 3000, status: 'closed', confirmed: false,
+      site: null, closes: '2026-11-01',
+      when: '一般鎮民 2026/11/1 已截止，逾期視同放棄。只剩 2026/12/31 前出生的新生兒可以辦到 2027/1/31',
+      how: '新生兒由家長到鎮公所社會課臨櫃辦理，沒有網路登記。說其他人還能「補領」的，請先打電話問鎮公所',
+      sources: ['https://www.nownews.com/news/6886381', 'https://www.nownews.com/news/6897796'],
     },
     {
       id: 'linnei-3600', scope: 'local', place: '林內鄉', county: '雲林縣', issuer: '林內鄉公所', office: '雲林縣林內鄉公所', officeSite: 'linnei.yunlin.gov.tw',
@@ -128,6 +129,31 @@ export const HANDOUTS = {
       when: '2026/12/15 已截止，公所說逾期視同放棄、不補發',
       how: '現在說還能「補領」的，請先打電話問竹塘鄉公所，不要點連結',
       sources: ['https://www.nownews.com/news/6898974'],
+    },
+    // ── 每年例行的回饋金、福利金（電廠、工業區）：不是普發，但鄉民每年都會領到，詐騙也會拿來用 ──
+    {
+      id: 'xianxi-yearly', scope: 'local', place: '線西鄉', county: '彰化縣', issuer: '線西鄉公所', office: '彰化縣政府', officeSite: 'chcg.gov.tw',
+      title: '彰化縣線西鄉 生活福利金', amount: null, status: 'yearly', confirmed: false,
+      site: null,
+      when: '2026 年每人 2,500 元，7/20 起在各村活動中心發放。2027 年鄉長說規劃每人 2,000 元，還沒看到公告',
+      how: '在村活動中心現場領。日期和資格請打電話問線西鄉公所',
+      sources: ['https://news.pts.org.tw/article/818443', 'https://udn.com/news/story/7325/9639000'],
+    },
+    {
+      id: 'shengang-yearly', scope: 'local', place: '伸港鄉', county: '彰化縣', issuer: '伸港鄉公所', office: '彰化縣政府', officeSite: 'chcg.gov.tw',
+      title: '彰化縣伸港鄉 生活扶助金 每年每人 1,000 元', amount: 1000, status: 'yearly', confirmed: false,
+      site: null,
+      when: '依鄉公所自治條例，每年以 4/1 設籍為準，由公所擇期發放。2026、2027 年的發放日期我們沒查到',
+      how: '到各村指定地點現場領；要匯款的，依規定每年 4 到 5 月向村辦公處或公所民政課申請',
+      sources: ['https://files.chcg.gov.tw/files/彰化縣伸港鄉發放居民生活扶助金自治條例_67_1100225.pdf', 'https://udn.com/news/story/7325/9409842'],
+    },
+    {
+      id: 'mailiao-yearly', scope: 'local', place: '麥寮鄉', county: '雲林縣', issuer: '麥寮鄉公所', office: '雲林縣政府', officeSite: 'yunlin.gov.tw',
+      title: '雲林縣麥寮鄉 六輕敦親睦鄰基金 每年每人 7,200 元', amount: 7200, status: 'yearly', confirmed: false,
+      site: null,
+      when: '往年都在農曆年前匯入帳戶。這一次的日期我們沒查到公告',
+      how: '有設籍年限等資格。往年是匯入已登記的帳戶，外配、新生兒等要到公所申請；請打電話問麥寮鄉公所',
+      sources: ['https://www.ctee.com.tw/news/20231017701527-431401', 'https://ec.ltn.com.tw/article/breakingnews/4181755'],
     },
     {
       id: 'taipei-void', scope: 'local', place: '臺北市', issuer: '臺北市政府', office: '臺北市政府', officeSite: 'gov.taipei',

@@ -29,7 +29,7 @@
 改 `src/data/handouts.js` 一個檔案就好，推上 GitHub 後擴充功能與手機網頁隔天會自動更新（LINE 機器人會自動重新部署；Gmail 要重新貼上）。
 
 1. **先看官方公告原文**，不要只看新聞或搜尋摘要。看不到原文的，`confirmed` 填 `false`，畫面會註明「依新聞報導」。
-2. 改最上面的 `asOf`（資料日期），再改那一筆的 `status`：`planned`（還沒核定）、`announced`（已公告、還沒開始）、`open`（發放中）、`closed`（截止）、`void`（沒有核定）。有 `opens`、`closes` 日期的會自動換狀態。
+2. 改最上面的 `asOf`（資料日期），再改那一筆的 `status`：`planned`（還沒核定）、`announced`（已公告、還沒開始）、`open`（發放中）、`closed`（截止）、`yearly`（每年例行的回饋金）、`void`（沒有核定）。有 `opens`、`closes` 日期的會自動換狀態。
 3. `site`（登記官網）只能填 `.gov.tw` 或 `.gov.taipei`，**公告裡寫了才填**；沒有線上登記就留 `null`。
 4. `sources` 放公告網址。執行 `npm test`，`test/handout.test.mjs` 會檢查格式與網域。
 

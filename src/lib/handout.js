@@ -102,7 +102,7 @@ export function setHandouts(data) { liveHandouts = data && Array.isArray(data.it
 
 /** 給畫面用的發放現況列表：發放中 → 已公告 → 規劃中 → 沒有核定 */
 export function handoutRows(now = new Date()) {
-  const order = { open: 0, check: 1, notyet: 2, closed: 4 };
+  const order = { open: 0, check: 2.5, notyet: 1, closed: 4 };
   const rows = liveHandouts.items.map((it) => {
     const st = handoutStatus(it, now);
     const host = it.site || it.officeSite;
@@ -119,6 +119,7 @@ export function handoutStatus(item, now = new Date()) {
   if (item.closes && day > item.closes) return { key: 'closed', text: '已截止' };
   if (item.status === 'open') return { key: 'open', text: '發放中' };
   if (item.status === 'closed') return { key: 'closed', text: '已結束' };
+  if (item.status === 'yearly') return { key: 'check', text: '每年例行，日期請問公所' };
   if (item.status === 'void') return { key: 'notyet', text: '沒有核定，領不到' };
   if (item.notBefore && day >= item.notBefore) return { key: 'check', text: '可能已開始，請到官網確認' };
   return item.status === 'announced' ? { key: 'notyet', text: '已公告，還沒開始' } : { key: 'notyet', text: '還沒開放' };

@@ -27,7 +27,7 @@ export function validateHandouts(remote, bundled, now = Date.now()) {
     ids.add(x.id);
     const bad = (what) => fail(`「${x.id}」${what}不正確`);
     if (!['central', 'local'].includes(x.scope)) return bad('範圍');
-    if (!['planned', 'announced', 'open', 'closed', 'void'].includes(x.status)) return bad('狀態');
+    if (!['planned', 'announced', 'open', 'closed', 'yearly', 'void'].includes(x.status)) return bad('狀態');
     if (!plainText(x.place, 20) || !plainText(x.title, 60) || !plainText(x.issuer, 40) || !plainText(x.office, 40)) return bad('名稱');
     if (x.county !== undefined && !plainText(x.county, 10)) return bad('縣市');
     if (!plainText(x.when, 200) || !plainText(x.how, 300)) return bad('說明');

@@ -96,6 +96,8 @@ test('發放資料：官網只能是政府網域，每筆都有出處，狀態�
   assert.equal(at('haiduan-10000', '2027-01-20'), 'notyet');
   assert.equal(at('haiduan-10000', '2027-03-01'), 'closed');
   assert.equal(at('linnei-3600', '2027-01-01'), 'closed');
+  assert.equal(at('toucheng-3000', '2026-12-22'), 'closed', '一般鎮民 11/1 就截止了');
+  assert.equal(at('mailiao-yearly', '2027-01-10'), 'check');
   assert.equal(at('central-20000', '2027-06-01'), 'notyet');
   assert.ok(handoutRows(now).rows.every((r) => /^https:\/\/[^/]+\.gov\.(tw|taipei)\/$|^https:\/\/www\.gov\.taipei\/$/.test(r.url)), '連結都要是政府網域');
 });
@@ -105,6 +107,7 @@ test('查某個地方有沒有發錢：查不到就說查不到', () => {
   assert.deepEqual(ids('台東縣海端鄉').concat(ids('海端')), ['haiduan-10000', 'haiduan-10000']);
   assert.deepEqual(ids('臺東').sort(), ['haiduan-10000', 'yanping-5000']);
   assert.ok(ids('中央').includes('central-116'));
+  assert.deepEqual(ids('麥寮'), ['mailiao-yearly']);
   for (const q of ['高雄', '新竹縣', '台東縣卑南鄉']) {
     const r = lookupHandouts(q, now);
     assert.equal(r.rows.length, 0, q);
