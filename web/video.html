@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學影片 - 官網守門員</title>
+<meta name="description" content="一步一步教你看出假網站、假簡訊，不懂電腦也看得懂。12 分鐘，有聲音和字幕。">
+<!-- 把這一頁的網址傳到 LINE 時，會出現圖片和標題 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="官網守門員：教學影片">
+<meta property="og:description" content="一步一步教你看出假網站、假簡訊，不懂電腦也看得懂。">
+<meta property="og:url" content="https://judylin0324.github.io/official-url-guard/video.html">
+<meta property="og:image" content="https://judylin0324.github.io/official-url-guard/video/poster.jpg">
+<link rel="icon" href="app-icon-192.png">
+<style>
+:root { --paper: #eef2f0; --sheet: #fff; --ink: #17201c; --ink-soft: #55625c; --rule: #cfd8d3; --official: #11724a; --official-bg: #e3f3ea; --amber: #a85a06; --amber-bg: #fbf0dc; --action: #1c4f86; --action-ink: #fff; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --paper: #101614; --sheet: #182120; --ink: #e5ece8; --ink-soft: #9fb0a8; --rule: #2c3833; --official: #4cc98d; --official-bg: #13281f; --amber: #f0a64a; --amber-bg: #2a2012; --action: #6aa5ea; --action-ink: #0d1520; color-scheme: dark; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 24px 16px 60px; background: var(--paper); color: var(--ink); font: 18px/1.65 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 18px; }
+main > * { min-width: 0; }
+h1 { margin: 0; font-size: 28px; line-height: 1.3; }
+h2 { margin: 0 0 10px; font-size: 21px; line-height: 1.4; }
+p { margin: 0 0 10px; }
+p:last-child { margin-bottom: 0; }
+a { color: var(--action); }
+.lead { color: var(--ink-soft); margin: 4px 0 0; }
+.soft { color: var(--ink-soft); font-size: 16px; }
+video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0f1f1a; border-radius: 12px; }
+.player { position: relative; scroll-margin-top: 10px; }
+.player button { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); white-space: nowrap; font-size: 21px; min-height: 56px; padding: 8px 26px; background: #c2410c; border: 3px solid #fff; color: #fff; box-shadow: 0 4px 18px rgb(0 0 0 / .35); }
+.box { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 16px 18px; }
+.box.link { background: var(--official-bg); border: 2px solid var(--official); }
+.box.link a { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; display: inline-block; padding: 6px 0; }
+.note { margin: 0; background: var(--amber-bg); border: 1px solid var(--amber); border-radius: 10px; padding: 10px 14px; font-weight: 700; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+button, .btn { font: inherit; font-weight: 700; border-radius: 12px; padding: 10px 20px; min-height: 50px; cursor: pointer; border: 1px solid var(--ink-soft); background: var(--sheet); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+button.primary { background: var(--action); border-color: var(--action); color: var(--action-ink); }
+button:focus-visible, a:focus-visible, video:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.pc { display: flex; gap: 18px; align-items: center; } .pc img { flex: none; border-radius: 8px; }
+@media (max-width: 600px) { .pc { flex-direction: column; align-items: flex-start; } }
+button:disabled { opacity: .75; cursor: default; }
+.done { color: var(--official); font-weight: 700; }
+.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.parts button { width: 100%; justify-content: flex-start; text-align: left; gap: 14px; padding: 10px 16px; }
+.parts time { color: var(--action); font-variant-numeric: tabular-nums; min-width: 3.2em; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>官網守門員：教學影片</h1>
+    <p class="lead">一步一步教，不懂電腦也看得懂。全部大約 12 分鐘，有聲音和字幕。<span class="for-phone" hidden>只用手機的人，看前面 4 分鐘就會了。</span></p>
+  </header>
+
+  <!-- 按了才下載（preload="none"），不會一打開網頁就用掉手機的網路流量 -->
+  <div class="player" id="player"><video id="v" controls playsinline preload="none" poster="video/poster.jpg" width="1280" height="720" src="video/guide.mp4" aria-label="官網守門員教學影片"></video><button type="button" id="big" hidden>▶ 播放影片</button></div>
+  <p class="note" id="from" role="status" hidden></p>
+  <p class="note" id="bad" role="alert" hidden>影片放不出來。請檢查網路，再重新打開這一頁。還是不行的話，請看<a href="install.html">有圖的安裝說明</a>。</p>
+
+  <p class="for-phone" hidden><button type="button" id="zoom">字太小？按這裡放大</button><br><span class="soft">放大以後，把手機橫著拿。</span></p>
+
+  <div class="box pc for-pc" hidden>
+    <div>
+      <h2>在電腦上跟著做</h2>
+      <p>先打開<a href="install.html" target="_blank" rel="noopener">裝在電腦上的說明（有圖）</a>，它會開在另一個分頁。已經打開的人，不用再開一次。</p>
+      <p>影片和說明，按瀏覽器最上面的分頁，就可以換來換去。</p>
+      <p>用手機放影片，電腦跟著做，會更方便：<b>用手機的相機對準方塊</b>，再按跳出來的網址。</p>
+    </div>
+    <img src="video/qr.svg" width="180" height="180" alt="方塊圖案（QR Code）：用手機打開這支影片">
+  </div>
+
+  <div class="box link">
+    <p>影片裡說的「影片外面的網址」，就是這個。它可以檢查奇怪的訊息：</p>
+    <p><a href="./">https://judylin0324.github.io/official-url-guard/</a></p>
+    <p class="for-phone" hidden><b>只有一支手機的人，先不要按。</b>等影片放到 3 分 50 秒，再來按這個網址。</p>
+    <p class="soft">下次要檢查訊息，也是按這個網址。</p>
+  </div>
+
+  <div class="box">
+    <h2>傳給家人</h2>
+    <div class="row">
+      <button type="button" class="primary" id="share" hidden>分享</button>
+      <button type="button" id="copy">複製連結</button>
+      <span class="done" id="copied" role="status"></span>
+    </div>
+    <p class="soft" style="margin-top:10px">按「複製連結」以後，打開 LINE，貼給家人就可以。影片和檢查訊息的網址，會一起傳過去。</p>
+  </div>
+
+  <div class="box">
+    <h2>只想看其中一段？按這裡</h2>
+    <ol class="parts" id="parts">
+      <li><button type="button" data-part="start" data-t="0"><time>0:00</time><span>從頭開始看</span></button></li>
+      <li><button type="button" data-part="phone" data-t="32"><time>0:32</time><span>手機：檢查奇怪的訊息</span></button></li>
+      <li><button type="button" data-part="money" data-t="176.8"><time>2:56</time><span>政府真的有在發錢嗎？</span></button></li>
+      <li><button type="button" data-part="install" data-t="231.8"><time>3:51</time><span>裝在電腦上</span></button></li>
+      <li><button type="button" data-part="use" data-t="492"><time>8:12</time><span>電腦上怎麼用</span></button></li>
+      <li><button type="button" data-part="remember" data-t="656.8"><time>10:56</time><span>記住三件事</span></button></li>
+    </ol>
+  </div>
+
+  <p class="soft">影片大約 24 MB。用手機的行動網路看，會用到流量，有 Wi-Fi 比較好。</p>
+  <p class="soft">影片裡的假簡訊、假網頁和信件都是示範，不是真的。旁白是電腦合成的聲音。發錢的資料是 2026 年 12 月 22 日的畫面，最新情況請看<a href="./">檢查訊息的網頁</a>。</p>
+  <p class="soft">這是民間做的工具，不是政府的，也沒辦法抓到全部的詐騙。不確定就打 165（警察的反詐騙電話，24 小時）。<br>
+    <a href="privacy.html">你的資料怎麼處理</a></p>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const v = $('v'), SRC = 'video/guide.mp4', KEY = 'oug-video-at';
+  const HOME = 'https://judylin0324.github.io/official-url-guard/', PAGE = `${HOME}video.html`;
+  const parts = [...document.querySelectorAll('#parts button')];
+  const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  for (const el of document.querySelectorAll('.for-phone')) el.hidden = !phone;
+  for (const el of document.querySelectorAll('.for-pc')) el.hidden = phone;
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const tell = (text) => { $('from').textContent = text; $('from').hidden = !text; };
+  let at = 0; // 要從哪裡開始播，或現在播到哪裡
+  let retried = false, retryTimer = 0, started = false, phoneDone = false;
+
+  // 還沒按播放前先記下要從哪裡開始；影片這時還沒下載
+  const cue = (t) => { at = t; v.src = t ? `${SRC}#t=${t}` : SRC; };
+  const play = (t) => {
+    clearTimeout(retryTimer); retried = false; at = t; started = true;
+    tell(''); $('bad').hidden = true; $('big').hidden = true; v.controls = true;
+    if (v.readyState && !v.error) v.currentTime = t; else cue(t); // 斷線出錯以後，只改時間不會再下載，要整個重來
+    v.play().catch(() => {}); // 瀏覽器不讓它自動播：畫面上還有播放鍵可以按
+    $('player').scrollIntoView({ block: 'start' });
+  };
+  // 還沒開始播：只放一顆大的播放鍵。瀏覽器自己的按鈕太小，有的還會一直轉圈，看起來像沒載入
+  v.controls = false; $('big').hidden = false;
+  $('big').addEventListener('click', () => { play(at); v.focus({ preventScroll: true }); });
+  v.addEventListener('click', () => { if (!started && !$('big').disabled) play(at); }); // 按到圖片其他地方也播
+  for (const b of parts) b.addEventListener('click', () => play(Number(b.dataset.t)));
+
+  // 以前開過網站的人，瀏覽器裡可能還是舊的離線程式：它會把整支影片攔下來，iPhone 可能就放不出來。
+  // 影片一開始下載，舊的就換不掉，所以先等新的接手才讓人按；通常不到一秒，最多等 6 秒
+  const sw = navigator.serviceWorker;
+  if (sw && sw.controller) {
+    const all = [$('big'), $('zoom'), ...parts], label = $('big').textContent;
+    const open = () => { for (const b of all) b.disabled = false; $('big').textContent = label; };
+    for (const b of all) b.disabled = true;
+    $('big').textContent = '準備中…';
+    const replaced = new Promise((r) => sw.addEventListener('controllerchange', r, { once: true }));
+    const updated = sw.getRegistration().then((r) => r && r.update().then(() => (r.installing || r.waiting) && replaced));
+    Promise.race([updated, new Promise((r) => setTimeout(r, 6000))]).then(open, open);
+  }
+
+  // 別的網頁可以直接連到某一段（video.html#install）。按鈕不用 id，不然瀏覽器會捲到按鈕那裡，看不到影片
+  const fromHash = () => {
+    const b = parts.find((x) => `#${x.dataset.part}` === location.hash);
+    const to = location.hash === '#step1' ? { t: 304.6, name: '第 1 步，下載' } // 從安裝說明過來的人：前面教怎麼打開安裝說明，不用再看
+      : b && { t: Number(b.dataset.t), name: b.querySelector('span').textContent };
+    if (!to || !to.t) return false;
+    if (started) play(to.t); else { cue(to.t); tell(`按「播放影片」，會從 ${clock(to.t)}「${to.name}」開始。`); }
+    return true;
+  };
+  // 看到一半去按網址，回來會接著看。只記在這個分頁，關掉就沒有了
+  let saved = 0;
+  try { saved = Number(sessionStorage.getItem(KEY)) || 0; } catch { /* 不能存就從頭看 */ }
+  const fresh = performance.getEntriesByType('navigation')[0]?.type === 'navigate'; // 剛從別的網頁按進來，不是按「上一頁」回來
+  if (!(fresh && fromHash())) {
+    if (saved > 10) { cue(saved); tell(`按「播放影片」，會從剛才看到的 ${clock(saved)} 接著看。要從頭看，按下面的「從頭開始看」。`); } else fromHash();
+  }
+  addEventListener('hashchange', fromHash);
+  v.addEventListener('seeked', () => tell(''));
+  v.addEventListener('timeupdate', () => {
+    if (!v.readyState || v.seeking || v.error) return;
+    at = v.currentTime;
+    try { sessionStorage.setItem(KEY, v.ended || at > 695 ? '0' : at.toFixed(1)); } catch { /* 同上 */ }
+    // 手機的部分教完了：這時候才請只有一支手機的人去按網址
+    if (phone && !phoneDone && at > 224 && at < 236) { phoneDone = true; tell('手機的部分教完了。現在可以按暫停，再按下面綠色格子裡的網址。'); }
+  });
+  v.addEventListener('error', () => {
+    if (v.readyState && v.currentTime) at = v.currentTime; // 拖著進度條時斷線，也從新的位置接
+    if (retried) { $('bad').hidden = false; return; }
+    retried = true;
+    retryTimer = setTimeout(() => { cue(at); v.play().catch(() => {}); }, 2000);
+  });
+
+  // 手機直著拿，影片裡的字很小
+  $('zoom').addEventListener('click', () => {
+    if (!started) play(at);
+    if (v.requestFullscreen) { v.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); return; }
+    const zoom = () => { try { v.webkitEnterFullscreen(); } catch { /* 影片右下角還有放大的圖案可以按 */ } }; // iPhone：影片讀到資料後才能放大
+    if (v.readyState) zoom(); else v.addEventListener('loadedmetadata', zoom, { once: true });
+  });
+
+  const words = `教你看出假網站、假簡訊的影片，不懂電腦也看得懂：\n${PAGE}\n檢查奇怪的訊息，按這個：\n${HOME}`;
+  if (navigator.share) {
+    $('share').hidden = false;
+    $('share').addEventListener('click', () => navigator.share({ title: '官網守門員：教學影片', text: words }).catch(() => {}));
+  }
+  $('copy').addEventListener('click', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(words); ok = true; } catch {
+      const t = document.createElement('textarea'); t.value = words; document.body.append(t); t.select();
+      try { ok = document.execCommand('copy'); } catch { /* 下面會把網址寫出來 */ } t.remove();
+    }
+    $('copied').textContent = ok ? '✓ 複製好了' : `請自己複製：${PAGE}`;
+  });
+})();
+</script>
+</body>
+</html>

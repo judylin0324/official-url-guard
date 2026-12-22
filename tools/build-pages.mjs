@@ -24,6 +24,10 @@ if (!install.includes('{{VERSION}}')) throw new Error('web/install.html 找不�
 writeFileSync(path.join(out, 'install.html'), install.replaceAll('{{VERSION}}', manifest.version));
 mkdirSync(path.join(out, 'img'), { recursive: true });
 for (const f of readdirSync(path.join(root, 'web/img')).filter((x) => x.endsWith('.png'))) copyFileSync(path.join(root, 'web/img', f), path.join(out, 'img', f));
+// 教學影片（按了才下載；web/sw.js 不攔 video/ 底下的檔案）
+copyFileSync(path.join(root, 'web/video.html'), path.join(out, 'video.html'));
+mkdirSync(path.join(out, 'video'), { recursive: true });
+for (const f of ['guide.mp4', 'poster.jpg', 'qr.svg']) copyFileSync(path.join(root, 'web/video', f), path.join(out, 'video', f));
 mkdirSync(path.join(out, 'download'), { recursive: true });
 // 網址固定（別的網頁、舊版的說明都連到這裡）；存檔時的名字由 install.html 的 download 屬性帶上版本號
 writeFileSync(path.join(out, 'download/official-url-guard.zip'), buildZip().data);
@@ -48,4 +52,4 @@ copyFileSync(path.join(root, 'feed/meta.json'), path.join(out, 'blocklist-meta.j
 writeFileSync(path.join(out, '.nojekyll'), '');
 // 還沒上架商店，不會自動更新：擴充功能每天看一次這個檔案，有新版本就在工具列視窗提醒
 writeFileSync(path.join(out, 'version.json'), JSON.stringify({ version: manifest.version }));
-console.log(`_site/ 已產生：index.html、install.html、privacy.html、download/official-url-guard.zip、official-sites.json（${json.sites.length} 個機構）；插件版本 ${manifest.version}`);
+console.log(`_site/ 已產生：index.html、install.html、video.html、privacy.html、download/official-url-guard.zip、official-sites.json（${json.sites.length} 個機構）；插件版本 ${manifest.version}`);

@@ -11,6 +11,7 @@
   │    └─ 「被騙了怎麼辦」      src/content/rescue.js（擴充功能與手機網頁共用同一段文字）
   ├─ 手機檢查網頁（可安裝成 App）web/template.html、web/manifest.webmanifest、web/sw.js
   ├─ 安裝說明頁                 web/install.html（截圖在 web/img/）
+  ├─ 教學影片頁                 web/video.html（影片和封面在 web/video/）
   ├─ Gmail 收件匣過濾            gmail/Code.gs（在使用者自己的 Google 帳號執行）
   └─ LINE 機器人                 line-bot/（Cloudflare Worker；唯一在雲端判斷的入口，訊息不保存）
         │  送入：網址、網頁訊號、訊息文字

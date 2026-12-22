@@ -20,6 +20,8 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
     .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
+    // 舊版會把整支影片存進手機（24 MB），換成新版時刪掉
+    .then(() => caches.open(CACHE)).then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => r.url.startsWith(`${HOME}video/`)).map((r) => c.delete(r)))))
     .then(() => self.clients.claim()));
 });
 
@@ -59,6 +61,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (req.method !== 'GET') return;
+  // 影片不攔：瀏覽器要一段一段讀（Range），攔下來會變成整個檔案，iPhone 放不出來，也會在手機裡多存一份
+  if (clean.startsWith(`${HOME}video/`)) return;
   const isPage = req.mode === 'navigate';
   // 重新整理分享網址、直接開 index.html，都當成首頁
   const target = isPage && (clean === SHARE_URL || clean === `${HOME}index.html`) ? HOME : clean;

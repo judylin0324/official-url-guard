@@ -103,6 +103,8 @@ Windows 可以直接雙擊：
 
 安裝步驟的畫面有改（例如 Chrome 換了按鈕位置）時，重拍 `web/img/` 的截圖，並更新 `web/install.html`。`edge-load-icons.png` 是 Edge 視窗窄於約 1130 像素、按鈕只剩圖示的樣子；`two.png`、`edge-two.png` 是新舊兩個版本並存的樣子。
 
+教學影片是 `web/video/guide.mp4`（1280×720、H.264、約 24 MB），封面是 `poster.jpg`，播放頁是 `web/video.html`。安裝步驟或畫面大改時，影片也要重拍。換影片時檔名不變，並一起改 `web/video.html` 裡每一段的開始時間（`data-t` 和畫面上的時間、程式裡 `#step1` 的時間、「3 分 50 秒」）。`qr.svg` 是影片頁網址的 QR Code，用 `test/qr-encode.mjs` 產生。影片會永久留在版本紀錄裡，讓儲存庫變大，不要為了小修改常常換；單一檔案不能超過 GitHub 的 100 MB 上限。
+
 下載檔的網址固定是 `download/official-url-guard.zip`。存到電腦時的檔名帶版本號（`official-url-guard-0.11.0.zip`），由 `build-pages.mjs` 填進 `web/install.html` 的 `{{VERSION}}`；發行版的附檔用同樣的名字。
 
 ## 本機開發

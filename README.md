@@ -16,6 +16,8 @@
 
 👉 **[一步一步安裝（有圖）](https://judylin0324.github.io/official-url-guard/install.html)**
 
+👉 **[看教學影片](https://judylin0324.github.io/official-url-guard/video.html)**（12 分鐘，手機和電腦都有教，有聲音和字幕）
+
 已經裝過、要換成新版本：[看怎麼更新](https://judylin0324.github.io/official-url-guard/install.html#update)
 
 ## 你會看到什麼

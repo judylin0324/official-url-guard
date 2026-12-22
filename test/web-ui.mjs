@@ -13,11 +13,18 @@ const SHOTS = process.argv[2] || path.join(ROOT, 'test', 'screenshots');
 mkdirSync(SHOTS, { recursive: true });
 execFileSync(process.execPath, [path.join(ROOT, 'tools/build-pages.mjs')]);
 const SITE = path.join(ROOT, '_site');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const server = createServer((req, res) => {
   const f = path.join(SITE, new URL(req.url, 'http://x').pathname.replace('/official-url-guard/', '') || 'index.html');
   if (!f.startsWith(SITE) || !existsSync(f) || statSync(f).isDirectory()) { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }).end(readFileSync(f));
+  const data = readFileSync(f), type = TYPES[path.extname(f)] || 'application/octet-stream';
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''); // 影片要能跳段，和 GitHub Pages 一樣
+  if (range) {
+    const from = Number(range[1]), to = Math.min(range[2] ? Number(range[2]) : data.length - 1, data.length - 1);
+    res.writeHead(206, { 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${to}/${data.length}`, 'content-length': to - from + 1 }).end(data.subarray(from, to + 1));
+    return;
+  }
+  res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes' }).end(data);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const HOME = `http://localhost:${server.address().port}/official-url-guard/`;
@@ -170,6 +177,49 @@ text = await vis(mac);
 check('安裝說明（Mac）：換成 Mac 的步驟；更新說明自己就能看懂', /下載項目/.test(text) && !/檔案總管/.test(text) && await mac.isVisible('#update a[download]') && /完成更新/.test(await mac.textContent('#update')));
 const small = await open({}, 'install.html');
 check('手機打開安裝說明：說手機不用安裝，而且不用左右滑', await small.isVisible('#phone') && await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+// ───── 教學影片頁 ─────
+{
+  const dir = 'video.html';
+  const wide = (q) => q.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const m = await open({ permissions: ['clipboard-read', 'clipboard-write'] }, dir);
+  check('影片頁：影片一打開就看得到，正下方是「影片外面的網址」和傳給家人', await m.evaluate(() => {
+    const [v, a, c] = ['#v', '.box.link a', '#copy'].map((s) => document.querySelector(s).getBoundingClientRect());
+    return v.top >= 0 && v.bottom < innerHeight && a.top > v.bottom && a.bottom < innerHeight && c.top > a.bottom;
+  }));
+  await m.click('#copy');
+  const sent = await m.evaluate(() => navigator.clipboard.readText());
+  check('影片頁：「複製連結」有影片和檢查訊息兩個網址，每個自己一行', ['https://judylin0324.github.io/official-url-guard/video.html', 'https://judylin0324.github.io/official-url-guard/'].every((u) => sent.split('\n').includes(u)) && /複製好了/.test(await m.textContent('#copied')));
+  check('影片頁：手機會說「先不要按」、可以放大，看不到電腦的說明', await m.isVisible('text=只有一支手機的人，先不要按') && await m.isVisible('#zoom') && !(await m.isVisible('.for-pc')));
+  await m.click('#zoom');
+  check('影片頁：「按這裡放大」會播放並放大到整個螢幕', await m.waitForFunction(() => document.fullscreenElement?.id === 'v' && !document.getElementById('v').paused, null, { timeout: 8000 }).then(() => true, () => false));
+  await m.evaluate(() => document.exitFullscreen()); 
+  await m.evaluate(() => { document.getElementById('v').currentTime = 223; });
+  check('影片頁：手機的部分教完時，才請人去按網址', await m.waitForFunction(() => /手機的部分教完了/.test(document.getElementById('from').textContent), null, { timeout: 12000 }).then(() => true, () => false));
+  await m.reload(); await m.waitForTimeout(400);
+  check('影片頁：封面圖有出來、按鈕夠大', await m.evaluate(async () => { const i = new Image(); i.src = document.getElementById('v').poster; await i.decode(); return i.naturalWidth === 1280 && [...document.querySelectorAll('#parts button')].every((b) => b.getBoundingClientRect().height >= 48); }));
+  check('影片頁：一顆大的播放鍵，沒有超出影片', await m.evaluate(() => { const [v, b] = ['v', 'big'].map((x) => document.getElementById(x).getBoundingClientRect()); return b.height >= 56 && b.left >= v.left && b.right <= v.right && b.bottom < v.bottom && !document.getElementById('v').controls; }));
+  await m.shot('video-phone');
+  const n = await open({ viewport: { width: 320, height: 640 } }, dir);
+  check('影片頁：很窄的手機也不會超出畫面', (await wide(n)) <= 0, `${await wide(n)} px`);
+  const c = await open({ ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 }, colorScheme: 'dark' }, `${dir}#install`);
+  check('影片頁：從安裝說明過來，會說從 3:51 開始', /3:51「裝在電腦上」/.test(await c.textContent('#from')));
+  await c.shot('video-desktop');
+  const j = await open({}, `${dir}#install`);
+  check('影片頁：手機從安裝說明過來，影片就在眼前，不會捲到下面', await j.evaluate(() => scrollY === 0 && document.getElementById('from').getBoundingClientRect().bottom < innerHeight));
+  await j.screenshot({ path: path.join(SHOTS, 'video-phone-top.png') });
+  const i = await open({ ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } }, 'install.html');
+  await i.shot('install-video-link');
+  const [tab] = await Promise.all([i.context().waitForEvent('page'), i.click('#video')]);
+  await tab.waitForSelector('#from:not([hidden])');
+  check('安裝說明：「看影片跟著做」開在另一個分頁，從第 1 步開始，安裝說明還在', /install\.html$/.test(i.url()) && /5:04「第 1 步/.test(await tab.textContent('#from')), await tab.textContent('#from'));
+  check('影片頁：電腦上看得到「跟著做」和方塊圖案，看不到手機的說明', await tab.isVisible('.for-pc') && !(await tab.isVisible('#zoom')) && !(await tab.isVisible('text=只有一支手機的人')));
+  await tab.locator('.for-pc img').screenshot({ path: path.join(SHOTS, 'video-qr.png') });
+  await tab.screenshot({ path: path.join(SHOTS, 'video-desktop-step1.png') });
+  const h = await open(); await h.shot('web-home-video-link'); 
+  check('手機首頁：有影片的入口，在檢查訊息的下面', await h.evaluate(() => { const a = document.getElementById('video'); return a.href.endsWith('/video.html') && a.getBoundingClientRect().top > document.getElementById('form').getBoundingClientRect().bottom; }));
+  for (const [k, q] of Object.entries({ m, n, c, j, i, h })) check(`影片相關網頁沒有程式錯誤（${k}）`, q.errs.length === 0, q.errs.join('；'));
+}
 
 await browser.close();
 server.close();

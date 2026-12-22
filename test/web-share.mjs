@@ -20,20 +20,33 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 
 // ── 記錄所有請求的伺服器（模擬 GitHub Pages：放在子路徑底下，只接受 GET）──
 const BASE = '/official-url-guard/';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg' };
 const seen = [];
+let oldSw = false; // 模擬還留在使用者瀏覽器裡的舊版離線程式（會攔影片、整支存起來）
 const server = createServer((req, res) => {
   let body = '';
   req.setEncoding('utf8');
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
-    seen.push({ method: req.method, url: req.url, referer: req.headers.referer || '', body });
+    seen.push({ method: req.method, url: req.url, referer: req.headers.referer || '', body, range: req.headers.range || '' });
     if (req.method !== 'GET') { res.writeHead(405).end(); return; }
     const p = new URL(req.url, 'http://x').pathname;
     const rel = p.startsWith(BASE) ? p.slice(BASE.length) || 'index.html' : null;
     const file = rel && path.join(SITE, rel);
     if (!file || !file.startsWith(SITE) || !existsSync(file)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(readFileSync(file));
+    let data = readFileSync(file);
+    if (rel === 'sw.js' && oldSw) {
+      data = Buffer.from(data.toString('utf8').replace(/^.*HOME\}video\/.*$/gm, ''));
+      if (data.includes('video/')) throw new Error('sw.js 改寫法了，請更新模擬舊版的方式');
+    }
+    const head = { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store', 'accept-ranges': 'bytes' };
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''); // 影片一段一段讀，和 GitHub Pages 一樣
+    if (range) {
+      const from = Number(range[1]), to = Math.min(range[2] ? Number(range[2]) : data.length - 1, data.length - 1);
+      res.writeHead(206, { ...head, 'content-range': `bytes ${from}-${to}/${data.length}`, 'content-length': to - from + 1 }).end(data.subarray(from, to + 1));
+      return;
+    }
+    res.writeHead(200, head).end(data);
   });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -120,6 +133,60 @@ try {
   // 網頁已經開著時再帶入另一則（只有 # 改變，不會重新載入）
   await page.evaluate(() => { location.hash = new URLSearchParams({ text: '機密井號丁' }).toString(); });
   check('#text=：網頁開著時再帶入也會更新', await waitBox('機密井號丁'));
+
+  // 影片：不經過離線程式（瀏覽器直接一段一段讀），不會整支存在手機裡；看到一半離開，回來接著看
+  if (existsSync(path.join(SITE, 'video.html'))) {
+    const at = () => page.evaluate(() => { const v = document.getElementById('v'); return { t: v.currentTime, playing: !v.paused && v.readyState > 2, err: v.error?.message || '' }; });
+    const plays = (sec) => page.waitForFunction((s) => { const v = document.getElementById('v'); return !v.paused && v.currentTime > s + 0.5 && v.currentTime < s + 20; }, sec, { timeout: 15000 }).then(() => true, () => false);
+    seen.length = 0;
+    await page.goto(HOME + 'video.html');
+    await page.waitForTimeout(500);
+    check('影片：打開網頁時還不會下載影片', !seen.some((r) => r.url.includes('.mp4')));
+    await page.click('[data-part="install"]');
+    check('影片：按「裝在電腦上」就從 3:51 開始播', await plays(231.8), JSON.stringify(await at()));
+    await page.click('[data-part="use"]');
+    check('影片：播放中可以跳到別段', await plays(492), JSON.stringify(await at()));
+    const reads = seen.filter((r) => r.url.includes('.mp4'));
+    check('影片：離線程式沒有攔下來，是一段一段讀', reads.length > 0 && reads.every((r) => r.range), `${reads.length} 次`);
+    await page.click('.box.link a');
+    check('影片：按「影片外面的網址」會到檢查訊息的網頁', (await page.locator('#msg').count()) === 1 && page.url() === HOME, page.url());
+    await page.goto('about:blank');
+    await page.goto(HOME + 'video.html');
+    check('影片：回來時會說從哪裡接著看', /從剛才看到的 8:1\d 接著看/.test(await page.textContent('#from')), await page.textContent('#from'));
+    await page.click('#big');
+    check('影片：按播放鍵就接著看', await plays(492), JSON.stringify(await at()));
+    await page.goto('about:blank');
+    await page.goto(HOME + 'video.html#install');
+    check('影片：從安裝說明按進來，從那一段開始，不接上次的', /3:51「裝在電腦上」/.test(await page.textContent('#from')), await page.textContent('#from'));
+    await page.click('#big');
+    await plays(231.8);
+    await page.click('.box.link a'); await page.waitForSelector('#msg');
+    await page.goBack();
+    check('影片：看到一半去按網址，按「上一頁」回來會接著看', await page.evaluate(() => { const v = document.getElementById('v'); return v.readyState ? v.currentTime > 231 : /#t=23\d/.test(v.src); }), await page.textContent('#from'));
+    const stored = await page.evaluate(async () => { const out = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) if (r.url.includes('/video/')) out.push(r.url); return out; });
+    check('影片：沒有整支存在手機裡', stored.length === 0, stored.join(' '));
+
+    // 以前開過網站的人：瀏覽器裡還是舊的離線程式，而且已經把整支影片存起來了
+    oldSw = true;
+    const ctx2 = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), 'oug-old-')), { headless: true });
+    const q = await ctx2.newPage();
+    await q.goto(HOME);
+    await q.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 8000 });
+    const kept = () => q.evaluate(async () => { const out = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) if (r.url.includes('/video/')) out.push(r.url.split('/').pop()); return out; });
+    await q.evaluate(async () => { await (await fetch('video/guide.mp4')).arrayBuffer(); });
+    for (let i = 0; i < 20 && !(await kept()).length; i++) await q.waitForTimeout(200);
+    const before = await kept();
+    oldSw = false; seen.length = 0;
+    await q.goto(HOME + 'video.html');
+    await q.click('#big'); // 「準備中…」的時候按不下去，等新的接手才會播
+    const ok = await q.waitForFunction(() => document.getElementById('v').currentTime > 0.5, null, { timeout: 12000 }).then(() => true, () => false);
+    const got = seen.filter((r) => r.url.includes('.mp4'));
+    check('影片：還留著舊版離線程式的人，第一次按就放得出來', before.includes('guide.mp4') && ok && got.length > 0 && got.every((r) => r.range), `存過 ${before}，讀 ${got.length} 次`);
+    for (let i = 0; i < 25 && (await kept()).length; i++) await q.waitForTimeout(200); // 換版時才刪，稍等一下
+    const left = await kept();
+    check('影片：舊版存在手機裡的那一份會刪掉', left.length === 0, left.join(' '));
+    await ctx2.close();
+  }
 
   // 4. 看過隱私權政策之後，離線開啟的首頁仍是檢查網頁；離線時也能接收分享
   if (existsSync(path.join(SITE, 'privacy.html'))) {

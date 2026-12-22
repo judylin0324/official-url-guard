@@ -158,7 +158,7 @@ test('轉傳的提醒裡附這個工具自己的網址：不能把自己說成�
 
 test('畫面文字不用一般人看不懂的詞', () => {
   const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
-  const main = { 'web/template.html': read('web/template.html').split('<script>')[0], 'web/install.html': read('web/install.html') };
+  const main = { 'web/template.html': read('web/template.html').split('<script>')[0], 'web/install.html': read('web/install.html'), 'web/video.html': read('web/video.html') };
   for (const f of ['popup', 'check', 'warning', 'welcome']) main[`src/pages/${f}.html`] = read(`src/pages/${f}.html`);
   main['src/pages/options.html'] = read('src/pages/options.html').split('id="advanced"')[0];
   for (const [f, s] of Object.entries(main)) for (const w of ['網域', '誤判', '漏判', '剪貼簿', '後綴', '轉址', '金流', '涉詐']) assert.ok(!strip(s).includes(w), `${f} 出現「${w}」`);
@@ -187,4 +187,21 @@ test('手機網頁：分享用 POST，名稱和 sw.js、網頁程式一致；文
   for (const f of [sw, page]) assert.match(f, /'oug-shared'/);
   assert.match(read('tools/build-web.mjs'), /<meta charset="utf-8">\\n<meta name="referrer" content="no-referrer">/);
   for (const f of ['README.md', 'docs/TECHNICAL.md', 'web/privacy.html']) assert.ok(!/official-url-guard\/\?text=/.test(read(f)), `${f} 還在建議用 ?text= 帶入訊息`);
+});
+
+test('教學影片：檔案都在、每一段的時間對得上、離線程式不攔影片', () => {
+  const page = read('web/video.html');
+  const parts = [...page.matchAll(/data-part="(\w+)" data-t="([\d.]+)"><time>(\d+):(\d\d)</g)].map((m) => ({ id: m[1], t: Number(m[2]), shown: Number(m[3]) * 60 + Number(m[4]) }));
+  assert.equal(parts.length, 6);
+  parts.forEach((x, i) => {
+    assert.ok(x.t >= x.shown && x.t < x.shown + 1, `${x.id}：${x.t} 秒和畫面上的時間不同`);
+    if (i) assert.ok(x.t > parts[i - 1].t, x.id);
+  });
+  assert.ok(page.includes("'#step1'") && read('web/install.html').includes('href="video.html#step1" target="_blank"'), '安裝說明要留著，影片開在另一個分頁');
+  assert.ok(read('web/template.html').includes('/official-url-guard/video.html"'));
+  const mp4 = readFileSync(new URL('../web/video/guide.mp4', import.meta.url));
+  assert.equal(mp4.toString('latin1', 4, 8), 'ftyp');
+  assert.ok(mp4.indexOf('moov') < mp4.indexOf('mdat'), '索引要放在檔案最前面，才能邊下載邊播');
+  assert.ok(mp4.length < 50e6, `影片 ${Math.round(mp4.length / 1e6)} MB，太大了`);
+  assert.match(read('web/sw.js'), /clean\.startsWith\(`\$\{HOME\}video\/`\)\) return;/);
 });
