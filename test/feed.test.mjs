@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { mergeSource, buildFeed, problemReport, LEGACY_MAX } from '../tools/feed-core.mjs';
 import { LIST_SOURCES, FEED } from '../src/data/list-sources.js';
-import { parseDomainList, sanitizeDomains, dropCovered } from '../src/lib/blocklist.js';
+import { parseDomainList, sanitizeDomains, KNOWN_GOOD, dropCovered } from '../src/lib/blocklist.js';
 import { buildContext, assessUrl, isProtectedDomain } from '../src/lib/checker.js';
 
 const SRC = { id: 'x', name: '測試來源' };
@@ -72,6 +72,14 @@ test('清單淨化：很多人共用的服務不整個擋掉，但冒用者自�
   assert.deepEqual(kept, ['scam-x.s3.ap-east-1.amazonaws.com', 'app-brevo.top']);
 });
 
+test('清單淨化：被冒用的正牌網站不整站擋掉，仿冒的和底下另外列入的子網域照擋', () => {
+  const good = ['sgx.com', 'gmo.com', 'mql5.com', 'ccaiplatform.com', 'colorstw.com'];
+  const bad = ['sgx-com.top', 'gmo-com.top', 'mql5.vip', 'colorstw.shop', 'fake-login.ccaiplatform.com'];
+  const { kept, removed } = sanitizeDomains([...good, ...bad], buildContext());
+  assert.deepEqual(removed, good);
+  assert.deepEqual(kept, bad);
+});
+
 test('清單淨化：官方網域的每一層上層都受保護，拼法相近的不受保護', () => {
   const ctx = buildContext();
   for (const d of ctx.officialDomains.keys()) {
@@ -113,6 +121,8 @@ test('清單來源設定：彙整清單指向專案網站；內政部的來源�
 });
 
 test('已提交的彙整清單：格式正確、筆數合理、不含官方網域', () => {
+  // KNOWN_GOOD 剛加入的網域要等下一次每日彙整才會從清單拿掉，這段期間不算錯；官方網域一個都不能有
+  const wrong = (list) => sanitizeDomains(list, buildContext()).removed.filter((d) => !KNOWN_GOOD.has(d));
   const meta = JSON.parse(readFileSync(new URL('../feed/meta.json', import.meta.url), 'utf8'));
   const domains = parseDomainList(readFileSync(new URL('../feed/blocklist.txt', import.meta.url), 'utf8'));
   assert.equal(domains.length, meta.count);
@@ -122,9 +132,9 @@ test('已提交的彙整清單：格式正確、筆數合理、不含官方網�
     const full = parseDomainList(readFileSync(fullFile, 'utf8'));
     assert.equal(full.length, meta.fullCount);
     assert.ok(full.length >= domains.length);
-    assert.equal(sanitizeDomains(full, buildContext()).removed.length, 0);
+    assert.deepEqual(wrong(full), []);
   }
   assert.ok(domains.length >= FEED.minCount, `只有 ${domains.length} 筆`);
-  assert.equal(sanitizeDomains(domains, buildContext()).removed.length, 0);
+  assert.deepEqual(wrong(domains), []);
   assert.ok(!Number.isNaN(Date.parse(meta.generatedAt)));
 });

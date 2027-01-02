@@ -64,17 +64,24 @@ export function parseLineIdList(text) {
   return [...out];
 }
 
-// 官方清單曾經整個列入、但其實是很多人共用的正常服務（詐騙者只是其中一個用戶），整個擋掉會誤傷其他人。
-// 只放確認過的；官方網站不用放這裡，isProtectedDomain 會處理。
-const SHARED_SERVICES = new Set([
+// 公開清單曾經整個列入、但其實是正牌網站或很多人共用的服務，整個擋掉會誤傷其他人。
+// 常見原因：詐騙集團冒用某個名稱，通報時把被冒用的正牌網址也列進去。
+// 只放查證過的，並寫明是誰、哪份清單；官方網站清單（official-sites.js）裡的不用放這裡，isProtectedDomain 會處理。
+// 這裡只是不再整站擋掉，其他檢查照常；底下另外列入的子網域也照擋。
+export const KNOWN_GOOD = new Set([
   'app.brevo.com', // Brevo 電子報平台的登入頁（資料集 176455，民國 115 年 11 月）
+  'sgx.com', // 新加坡交易所（165 假投資清單，通報名稱「SGX」）
+  'gmo.com', // 美國資產管理公司 GMO LLC（165 假投資清單，通報名稱是另一家公司「GMO Internet Group」）
+  'mql5.com', // MetaTrader 軟體公司 MetaQuotes 的社群網站（165 假投資清單，通報名稱「ATFX（TFX）」）
+  'ccaiplatform.com', // Google Cloud 客服平台，各公司的客戶網址共用（TWNIC 清單）
+  'colorstw.com', // 巧樂施企業的窗簾店，日本友安製作所的台灣分公司（資料集 176455，民國 115 年 4 月）
 ]);
 
 /** 剔除官方、政府網域、共用服務與無效項目，回傳 { kept, removed }。上限是為了不超過擴充功能 10 MB 的儲存空間 */
 export function sanitizeDomains(domains, ctx, max = 400000) {
   const kept = [], removed = [];
   for (const d of new Set(domains)) {
-    if (SHARED_SERVICES.has(d) || isProtectedDomain(d, ctx)) removed.push(d);
+    if (KNOWN_GOOD.has(d) || isProtectedDomain(d, ctx)) removed.push(d);
     else kept.push(d);
     if (kept.length >= max) break;
   }
