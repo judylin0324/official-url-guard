@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "官網守門員 - 假冒網站攔截",
   "short_name": "官網守門員",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "幫你看出假網站。假的繳費、領錢、登入網頁會先擋下來，並告訴你真的網站在哪裡。收到奇怪的簡訊或 LINE，也可以貼上來檢查。",
   "icons": {
     "16": "icons/icon-16.png",
