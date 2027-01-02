@@ -56,7 +56,7 @@ const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(
 await ctx.route('**/*', (route) => {
   const u = new URL(route.request().url());
   if (!/^https?:$/.test(u.protocol)) return route.continue();
-  if (['raw.githubusercontent.com', 'data.moi.gov.tw', 'judylin0324.github.io', 'rdap.org'].includes(u.hostname)) return route.fulfill({ status: 404, body: '' });
+  if (['raw.githubusercontent.com', 'opdadm.moi.gov.tw', 'judylin0324.github.io', 'rdap.org'].includes(u.hostname)) return route.fulfill({ status: 404, body: '' });
   if (u.hostname === 'ads.example') return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'window.adRan=1;document.write("<p>廣告</p>");' });
   return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname] || html('模擬頁', '<main>模擬頁</main>') });
 });

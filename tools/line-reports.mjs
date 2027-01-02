@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildContext, assessUrl } from '../src/lib/checker.js';
+import { findDomainInSet } from '../src/lib/domain.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEVEL = { danger: '危險', caution: '可疑', platform: '平台內容', unknown: '不在清單', official: '官方', gov: '政府', trusted: '信任', invalid: '無效', skip: '略過' };
@@ -21,7 +22,7 @@ export function suggestion(r, level, inList) {
 export function buildIssue(data, ctx, { today = new Date().toISOString().slice(0, 10) } = {}) {
   const rows = (data.reports || []).map((r) => {
     const v = assessUrl('https://' + ((r.paths && r.paths[0]) || r.domain), ctx);
-    const inList = ctx.blocklist.has(r.domain);
+    const inList = Boolean(findDomainInSet(r.domain, ctx.blocklist));
     return { r, level: v.level, inList, tip: suggestion(r, v.level, inList) };
   });
   const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -43,7 +44,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (!base || !token) { console.log('沒有設定 LINE_BOT_URL 或 LINE_BOT_REPORTS_TOKEN，略過'); process.exit(0); }
   const res = await fetch(`${base}/api/reports?days=7`, { headers: { authorization: `Bearer ${token}` } });
   if (!res.ok) { console.error(`讀取通報失敗：HTTP ${res.status}`); process.exit(1); }
-  const list = existsSync(path.join(root, 'feed/blocklist.txt')) ? readFileSync(path.join(root, 'feed/blocklist.txt'), 'utf8').split('\n').filter(Boolean) : [];
+  const listFile = ['feed/blocklist-full.txt', 'feed/blocklist.txt'].map((f) => path.join(root, f)).find(existsSync);
+  const list = listFile ? readFileSync(listFile, 'utf8').split('\n').filter(Boolean) : [];
   const issue = buildIssue(await res.json(), buildContext({ blocklist: list }));
   const out = process.argv[2] || 'line-reports.md';
   writeFileSync(out, issue.body + '\n');

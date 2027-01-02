@@ -19,8 +19,8 @@ var SETTINGS = {
 var LABEL_ROOT = '官網守門員';
 var LABEL_SCAM = '官網守門員/疑似詐騙';
 var LABEL_CAUTION = '官網守門員/請小心';
-// 本專案每天彙整好的涉詐清單（已包含下面兩個原始來源）；下載不到或筆數異常時才改抓原始來源
-var FEED_URL = 'https://judylin0324.github.io/official-url-guard/blocklist.txt';
+// 本專案每天彙整好的涉詐清單（已包含下面兩個原始來源和警政署每月公布的停止解析名單）；下載不到或筆數異常時才改抓原始來源
+var FEED_URL = 'https://judylin0324.github.io/official-url-guard/blocklist-full.txt';
 var FEED_MIN_COUNT = 1000;
 var LIST_SOURCES = [
   'https://raw.githubusercontent.com/lf94878964/Taiwan-Blocked-Domains/main/blocked_domains.txt',

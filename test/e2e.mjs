@@ -212,7 +212,7 @@ const context = await chromium.launchPersistentContext(userDataDir, {
     // 有代理伺服器的環境（例如雲端測試機）讓清單下載走代理；其他網頁一律用下方的模擬頁
     ...(process.env.HTTPS_PROXY ? [`--proxy-server=${process.env.HTTPS_PROXY}`, '--proxy-bypass-list=*.test', `--host-resolver-rules=${LOCAL}`]
       // 沒有代理時（例如 GitHub Actions）在瀏覽器層擋掉真實網站，確保不會連到任何真實網站
-      : [`--host-resolver-rules=${LOCAL}, MAP * ~NOTFOUND, EXCLUDE raw.githubusercontent.com, EXCLUDE data.moi.gov.tw`])],
+      : [`--host-resolver-rules=${LOCAL}, MAP * ~NOTFOUND, EXCLUDE raw.githubusercontent.com`])],
 });
 // 模擬專案網站上的官方清單（線上更新測試用）
 const { OFFICIAL_SITES } = await import('../src/data/official-sites.js');
@@ -220,6 +220,10 @@ const { exportOfficial } = await import('../src/lib/remote-official.js');
 let remoteOfficial = exportOfficial([...OFFICIAL_SITES, { name: '測試新機構', category: '購物', domains: ['brand-new-official.com.tw'] }]);
 const requestedHosts = new Set();
 let feedMock = null;
+const MOI_CSV = {
+  moi165: '\uFEFF網站名稱,網址,件數,統計起始日期,統計結束日期\n' + Array.from({ length: 1200 }, (_, i) => `假投資${i},www.moi-scam-${i}.top,1,2025/12/01,2025/12/07\n`).join(''),
+  npa165: '\uFEFF民國年月,網域,網站性質,法律依據,聲請單位\n' + Array.from({ length: 1200 }, (_, i) => `11511,npa-scam-${i}.top,金融保險,詐欺犯罪危害防制條例,刑事警察局詐欺犯罪防制中心\n`).join(''),
+};
 await context.route('**/*', (route) => {
   const u = new URL(route.request().url());
   requestedHosts.add(u.hostname);
@@ -240,7 +244,7 @@ await context.route('**/*', (route) => {
     return route.fulfill({ status: 404, contentType: 'application/rdap+json', body: '{}' });
   }
   // 每日彙整清單：預設不存在（擴充功能要自動改用原始來源）；feedMock 有值時才提供
-  if (u.hostname === 'judylin0324.github.io' && /\/blocklist(-meta\.json|\.txt)$/.test(u.pathname)) {
+  if (u.hostname === 'judylin0324.github.io' && /\/blocklist(-meta\.json|-full\.txt)$/.test(u.pathname)) {
     if (!feedMock) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
     return u.pathname.endsWith('.txt')
       ? route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: feedMock.domains.join('\n') })
@@ -249,8 +253,10 @@ await context.route('**/*', (route) => {
   if (u.hostname === 'judylin0324.github.io' && u.pathname.endsWith('/official-sites.json')) {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(remoteOfficial) });
   }
-  // 只有涉詐清單來源連真實網路，其他全部用模擬頁（不會連到任何真實詐騙網站）
-  if (['raw.githubusercontent.com', 'data.moi.gov.tw'].includes(u.hostname)) return route.continue();
+  // 內政部的原始檔有 12 MB，每次測試會下載好幾次，所以用同樣欄位的虛構資料
+  if (u.hostname === 'opdadm.moi.gov.tw') return route.fulfill({ status: 200, contentType: 'text/csv;charset=UTF-8', body: MOI_CSV[u.pathname.includes('29E8E643') ? 'npa165' : 'moi165'] });
+  // 只有 GitHub 上的涉詐清單來源連真實網路，其他全部用模擬頁（不會連到任何真實詐騙網站）
+  if (u.hostname === 'raw.githubusercontent.com') return route.continue();
   return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname] || fallback });
 });
 
@@ -700,17 +706,20 @@ const off2 = await sw.evaluate(async () => {
 check('官方清單線上更新：混進清單的涉詐網域不會變成官方，仍判危險', off2.level === 'danger', JSON.stringify(off2));
 
 // 17b. 每日彙整清單：下載得到就用它，並跳過已包含在裡面的原始來源；太舊就改用原始來源
-const feedDomains = ['feed-only-scam.top', ...Array.from({ length: 1200 }, (_, i) => `feed-scam-${i}.top`)];
-feedMock = { domains: feedDomains, meta: { version: 1, generatedAt: new Date().toISOString(), count: feedDomains.length, sources: [{ id: 'twnic', count: 700 }, { id: 'g0v165', count: 501 }] } };
+// 十二萬筆：以前用 push(...清單) 合併，超過六萬多筆就整個更新失敗
+const feedDomains = ['feed-only-scam.top', ...Array.from({ length: 120000 }, (_, i) => `feed-scam-${i}.top`)];
+feedMock = { domains: feedDomains, meta: { version: 1, generatedAt: new Date().toISOString(), count: feedDomains.length, sources: [{ id: 'twnic', count: 700 }, { id: 'g0v165', count: 501 }, { id: 'moi165', count: 30 }, { id: 'npa165', count: 0 }] } };
 requestedHosts.clear();
 const feed1 = await sw.evaluate(async () => {
   const r = await globalThis.__oug.update165();
   const v = await globalThis.__oug.assess('https://feed-only-scam.top/');
-  return { sources: r.sources, level: v.level };
+  const npa = await globalThis.__oug.assess('https://www.npa-scam-7.top/');
+  return { sources: r.sources, level: v.level, npa: npa.level };
 });
 const fs1 = Object.fromEntries((feed1.sources || []).map((x) => [x.id, x]));
 check('彙整清單：下載成功，清單裡的網域判為危險', fs1.feed && fs1.feed.ok && fs1.feed.count === feedDomains.length && feed1.level === 'danger', JSON.stringify(fs1.feed));
 check('彙整清單：已包含的原始來源不再個別下載', fs1.twnic && fs1.twnic.viaFeed && fs1.g0v165 && fs1.g0v165.viaFeed && !requestedHosts.has('raw.githubusercontent.com'), JSON.stringify([...requestedHosts]));
+check('彙整清單：裡面沒有資料的來源，改由電腦直接下載', fs1.moi165 && fs1.moi165.viaFeed && fs1.npa165 && fs1.npa165.ok && !fs1.npa165.viaFeed && fs1.npa165.count === 1200 && feed1.npa === 'danger', JSON.stringify([fs1.npa165, feed1.npa]));
 feedMock.meta.generatedAt = new Date(Date.now() - 6 * 86400000).toISOString();
 const feed2 = await sw.evaluate(async () => (await globalThis.__oug.update165()).sources);
 const fs2 = Object.fromEntries((feed2 || []).map((x) => [x.id, x]));

@@ -411,7 +411,7 @@ footer a { color: inherit; }
       if (v.ok) { setHandouts(v.data); renderPayouts(); }
     } catch { /* 沒有網路：用內建資料 */ }
     try {
-      const res = await fetch('blocklist.txt');
+      const res = await fetch('blocklist-full.txt');
       const domains = res.ok ? parseDomainList(await res.text()) : [];
       if (domains.length < 1000) return;
       const { kept } = sanitizeDomains(domains, ctx);

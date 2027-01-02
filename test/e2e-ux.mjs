@@ -45,7 +45,7 @@ const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(
 await ctx.route('**/*', (route) => {
   const u = new URL(route.request().url());
   if (!/^https?:$/.test(u.protocol)) return route.continue();
-  if (['raw.githubusercontent.com', 'data.moi.gov.tw', 'judylin0324.github.io', 'rdap.org'].includes(u.hostname)) return route.fulfill({ status: 404, body: '' });
+  if (['raw.githubusercontent.com', 'opdadm.moi.gov.tw', 'judylin0324.github.io', 'rdap.org'].includes(u.hostname)) return route.fulfill({ status: 404, body: '' });
   if (u.hostname === 'dead-link.top') return route.abort('namenotresolved');
   if (u.hostname === 'messages.google.com' && u.searchParams.has('friend')) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname].replace(/<mws-message-wrapper[\s\S]*<\/mws-message-wrapper>/, ['在忙嗎？我手機壞了，可以先幫我轉帳三萬到 808 0123456789012 嗎？明天還你', '晚上七點老地方見，記得帶外套喔，會變冷', '阿姨，我是小明，急用！幫我代付一萬二，明天一定還你，拜託了'].map((t, i) => `<mws-message-wrapper class="incoming"><mws-text-message-part id="m${i}"><div class="text-msg-content"><div class="text-msg">${t}</div></div></mws-text-message-part></mws-message-wrapper>`).join('')) });
   return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGES[u.hostname] || html('模擬頁', '<main>模擬頁</main>') });

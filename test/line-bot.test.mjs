@@ -362,13 +362,15 @@ test('LINE 通報彙整：依目前判斷給維護者建議', async () => {
     { domain: 'mvdis-gov-tw.cc', scam: 3, miss: 0, fp: 0, paths: ['mvdis-gov-tw.cc/pay'] },
     { domain: 'my-quiet-bakery-example.com.tw', scam: 0, miss: 2, fp: 0, paths: ['my-quiet-bakery-example.com.tw/'] },
     { domain: 'listed-scam-site.top', scam: 1, miss: 0, fp: 0, paths: [] },
+    { domain: 'shop.listed-scam-site.top', scam: 1, miss: 0, fp: 0, paths: [] },
     { domain: 'post.gov.tw', scam: 1, miss: 0, fp: 0, paths: ['www.post.gov.tw/'] },
   ] }, ctx, { today: '2026-11-17' });
   assert.equal(issue.title, 'LINE 使用者通報彙整（2026-11-17）');
-  assert.equal(issue.count, 4);
+  assert.equal(issue.count, 5);
   assert.match(issue.body, /\| mvdis-gov-tw\.cc \| 3 \| 0 \| 0 \| 危險 \|/);
   assert.match(issue.body, /my-quiet-bakery-example\.com\.tw \| 0 \| 2 \| 0 \| 不在清單 \| 漏判/);
-  assert.match(issue.body, /listed-scam-site\.top[^\n]*已在涉詐清單/);
+  assert.match(issue.body, /\| listed-scam-site\.top[^\n]*已在涉詐清單/);
+  assert.match(issue.body, /\| shop\.listed-scam-site\.top[^\n]*已在涉詐清單/); // 清單只列上層網域
   assert.match(issue.body, /post\.gov\.tw[^\n]*使用者認為官方網站是詐騙/);
 });
 

@@ -1,5 +1,5 @@
 // 產生 LINE 機器人要打包的資料：line-bot/src/generated/data.js
-//   涉詐網域清單（feed/blocklist.txt，已淨化）直接打包進 Worker，啟動時就建好判斷用的資料，
+//   涉詐網域清單（feed/blocklist-full.txt，已淨化；還沒產生時用 blocklist.txt）直接打包進 Worker，啟動時就建好判斷用的資料，
 //   每則訊息不用再下載或解析清單（Cloudflare Workers 免費方案每個請求只有 10 毫秒 CPU）。
 //   官方網站清單由 src/data/official-sites.js 直接匯入，同樣在部署時打包。
 // 清單每天更新：GitHub Actions「LINE 機器人部署」在每日彙整完成後重新部署（見 .github/workflows/line-bot.yml）。
@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'line-bot/src/generated');
 mkdirSync(outDir, { recursive: true });
 
-const listFile = path.join(root, 'feed/blocklist.txt');
+const listFile = ['feed/blocklist-full.txt', 'feed/blocklist.txt'].map((f) => path.join(root, f)).find(existsSync) || '';
 const metaFile = path.join(root, 'feed/meta.json');
 const domains = existsSync(listFile)
   ? readFileSync(listFile, 'utf8').split('\n').map((x) => x.trim().toLowerCase()).filter((x) => x && !x.startsWith('#'))

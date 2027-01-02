@@ -1,6 +1,6 @@
 // 產生 GitHub Pages 網站內容到 _site/：手機版檢查網頁、電腦版安裝說明與下載檔、官方清單 JSON、隱私權政策
 // 用法：node tools/build-pages.mjs
-import { mkdirSync, writeFileSync, copyFileSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync, copyFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,10 @@ if (!checked.ok) throw new Error(`發放資料不合格：${checked.error}`);
 writeFileSync(path.join(out, 'handouts.json'), JSON.stringify(handouts));
 writeFileSync(path.join(out, 'logo-hashes.json'), JSON.stringify(LOGO_HASHES));
 // 每日彙整的涉詐網域清單（tools/build-feed.mjs 產生，由「每日涉詐清單彙整」工作流程提交到 feed/）
+// blocklist.txt 給 v0.11.0 以前的擴充功能；完整清單還沒產生過（剛加這個功能）時，先用小清單頂著，網址才不會是 404
 copyFileSync(path.join(root, 'feed/blocklist.txt'), path.join(out, 'blocklist.txt'));
+const fullList = path.join(root, 'feed/blocklist-full.txt');
+copyFileSync(existsSync(fullList) ? fullList : path.join(root, 'feed/blocklist.txt'), path.join(out, 'blocklist-full.txt'));
 copyFileSync(path.join(root, 'feed/meta.json'), path.join(out, 'blocklist-meta.json'));
 writeFileSync(path.join(out, '.nojekyll'), '');
 // 還沒上架商店，不會自動更新：擴充功能每天看一次這個檔案，有新版本就在工具列視窗提醒

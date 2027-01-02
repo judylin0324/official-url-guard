@@ -105,6 +105,7 @@ function payoutLookalike(label, compactHost, countryDomain) {
 
 export function buildContext({ sites = OFFICIAL_SITES, confirmed = null, userTrusted = [], userBlocked = [], blocklist = [], lineIds = [], useModel = true } = {}) {
   const officialDomains = new Map();
+  const officialParents = new Set(); // 官方網域的所有上層（mvdis.gov.tw → gov.tw、tw），淨化十幾萬筆清單時不用逐一比對
   const pendingDomains = new Map();
   const labels = [];
   const keywords = [];
@@ -119,6 +120,7 @@ export function buildContext({ sites = OFFICIAL_SITES, confirmed = null, userTru
       // 線上更新才出現的網域（內建清單沒有）：先記著，不直接當成官方，免得清單被竄改時放行詐騙網站
       if (confirmed && !confirmed.has(d) && !/(^|\.)gov\.(tw|taipei)$/.test(d)) { pendingDomains.set(d, site); continue; }
       officialDomains.set(d, site);
+      for (let i = d.indexOf('.'); i >= 0; i = d.indexOf('.', i + 1)) officialParents.add(d.slice(i + 1));
       // generic：true＝整個機構的網域都是一般單字；陣列＝只有列出的網域是一般單字（例：Microsoft 的 office.com）
       if (site.generic === true || (Array.isArray(site.generic) && site.generic.includes(d))) { genericDomains.add(d); continue; }
       const p = parseHost(d);
@@ -148,6 +150,7 @@ export function buildContext({ sites = OFFICIAL_SITES, confirmed = null, userTru
   const uniqStems = [...new Map(stems.map((x) => [x.stem, x])).values()];
   return {
     officialDomains,
+    officialParents,
     pendingDomains,
     genericDomains,
     labels,
@@ -311,8 +314,7 @@ export function isProtectedDomain(domain, ctx) {
   }
   if (govLabel(p.host) || p.host === 'gov.taipei' || p.host.endsWith('.gov.taipei')) return true;
   // 清單項目是官方網域的上層（例如列了 com.tw）
-  for (const d of ctx.officialDomains.keys()) if (d.endsWith('.' + p.host)) return true;
-  return false;
+  return ctx.officialParents.has(p.host);
 }
 
 function levelFor(score) {

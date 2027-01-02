@@ -845,11 +845,14 @@ async function update165() {
     // 先下載本專案每天彙整好的清單；成功就不用再個別下載已經包含在裡面的來源
     const feed = await fetchFeed();
     results.push(feed.result);
-    if (feed.ok) all.push(...feed.domains);
+    // 不用 push(...清單)：超過六萬多筆會超出呼叫堆疊的上限，整個更新失敗（v0.11.0 以前的版本就是這樣）
+    const addAll = (list) => { for (const d of list) all.push(d); };
+    if (feed.ok) addAll(feed.domains);
     for (const src of sources) {
-      if (feed.ok && src.inFeed) {
-        const inFeed = feed.sources.get(src.id);
-        results.push({ id: src.id, name: src.name, ok: true, viaFeed: true, count: inFeed ? inFeed.count : 0 });
+      // 彙整清單裡真的有這個來源才略過；彙整的機器抓不到（沒有資料）時，由使用者的電腦直接下載
+      const inFeed = feed.ok && src.inFeed && feed.sources.get(src.id);
+      if (inFeed && inFeed.count > 0) {
+        results.push({ id: src.id, name: src.name, ok: true, viaFeed: true, count: inFeed.count });
         continue;
       }
       try {
@@ -858,7 +861,7 @@ async function update165() {
         if (/^\s*<(?:!doctype|html|head|body)/i.test(text)) throw new Error('下載到的是網頁，不是清單');
         const domains = parseDomainList(text);
         if (domains.length < (src.minCount || 1)) throw new Error(domains.length ? `筆數太少（${domains.length}）` : '檔案裡找不到網域');
-        all.push(...domains);
+        addAll(domains);
         results.push({ id: src.id, name: src.name, ok: true, count: domains.length });
       } catch (e) {
         results.push({ id: src.id, name: src.name, ok: false, error: e.name === 'AbortError' ? '連線逾時' : e.message });

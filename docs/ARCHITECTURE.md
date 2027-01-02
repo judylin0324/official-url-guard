@@ -25,7 +25,7 @@
 資料（拿什麼比對；與程式分開，每天線上更新）
   src/data/official-sites.js   官方網站清單（人工維護，唯一一定要人確認的資料）
   src/data/handouts.js         政府發錢的現況（人工查證；發布成 handouts.json 每天線上更新）
-  feed/blocklist.txt           每日彙整的涉詐網域清單（自動）
+  feed/blocklist-full.txt      每日彙整的涉詐網域清單（自動）；blocklist.txt 是給舊版的小清單
   src/data/logo-hashes.js      官網 Logo 指紋（自動，每週）
   src/data/risk-data.js、payment-data.js、label-model.js   風險參數、金流、小模型
         ▲  發布更新
@@ -86,16 +86,17 @@
 ## 涉詐清單的兩層來源
 
 ```
-原始來源（TWNIC 社群整理、165 假投資 g0v 鏡像）
-   │  每天 03:17，GitHub Actions：下載 → 健檢 → 合併 → 淨化
+原始來源（TWNIC 社群整理、165 假投資官方檔與 g0v 鏡像、警政署每月的停止解析名單）
+   │  每天 03:17，GitHub Actions：下載 → 健檢 → 合併 → 淨化 → 拿掉重複的子網域
    ▼
-feed/blocklist.txt ──發布──▶ https://judylin0324.github.io/official-url-guard/blocklist.txt
+feed/blocklist-full.txt ──發布──▶ https://judylin0324.github.io/official-url-guard/blocklist-full.txt
+feed/blocklist.txt（不含標示 fullOnly 的來源）──▶ 同一個網站的 blocklist.txt，只給 v0.11.0 以前的擴充功能
                                    │
 擴充功能、Gmail 過濾 ◀──每天下載──┘     下載不到、太舊（超過 4 天）、筆數異常 → 自動改抓原始來源
-擴充功能另外直接下載：內政部官方來源（只接受台灣網路連線，GitHub 的機器抓不到）
+彙整清單裡缺了某個來源的資料（GitHub 的機器抓不到）→ 擴充功能直接下載那一個來源
 ```
 
-來源清單只有一個地方：`src/data/list-sources.js`。加上 `inFeed: true` 的來源由每日彙整處理，隔天就會出現在所有使用者的清單裡，不必發新版。
+來源清單只有一個地方：`src/data/list-sources.js`。加上 `inFeed: true` 的來源由每日彙整處理，隔天就會出現在所有使用者的清單裡，不必發新版。超過幾萬筆的來源要再加 `fullOnly: true`：v0.11.0 以前的擴充功能一次收到六萬多筆會更新失敗。
 
 ## 要加東西時動哪裡
 
