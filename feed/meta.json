@@ -1,8 +1,10 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T00:29:56.483Z",
-  "count": 31604,
-  "removedProtected": 1,
+  "generatedAt": "2027-01-02T08:52:07.362Z",
+  "count": 31256,
+  "fullCount": 100906,
+  "removedProtected": 4,
+  "removedCovered": 35938,
   "sources": [
     {
       "id": "twnic",
@@ -11,7 +13,7 @@
       "ok": true,
       "carried": false,
       "count": 1693,
-      "lastOkAt": "2027-01-01T00:29:56.483Z"
+      "lastOkAt": "2027-01-02T08:52:07.362Z"
     },
     {
       "id": "g0v165",
@@ -20,7 +22,25 @@
       "ok": true,
       "carried": false,
       "count": 29929,
-      "lastOkAt": "2027-01-01T00:29:56.483Z"
+      "lastOkAt": "2027-01-02T08:52:07.362Z"
+    },
+    {
+      "id": "moi165",
+      "name": "165 假投資（博弈）網站（內政部官方）",
+      "previous": 0,
+      "ok": true,
+      "carried": false,
+      "count": 30254,
+      "lastOkAt": "2027-01-02T08:52:07.362Z"
+    },
+    {
+      "id": "npa165",
+      "name": "165 遭停止解析涉詐網站（警政署官方，每月更新）",
+      "previous": 0,
+      "ok": true,
+      "carried": false,
+      "count": 105881,
+      "lastOkAt": "2027-01-02T08:52:07.362Z"
     }
   ],
   "problems": []
